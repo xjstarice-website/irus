@@ -1,0 +1,95 @@
+---
+// BaseLayout — 对应原版 index.html / privacy.html 的 <head> 与主题
+import '../styles/reset.css';
+import '../styles/style.css';
+import '../styles/brands.css';
+// Tailwind CSS 4 入口，放在 LittleLink 原有三份样式表之后，仅提供工具类，不改变原有外观
+import '../styles/tailwind.css';
+// 两段式链接（Executive Portfolio / Company Portfolio）的小标题与分割线样式
+import '../styles/sections.css';
+import { withBase } from '../lib/config';
+
+import fontRegular from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-regular.woff2?url';
+import font700 from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-700.woff2?url';
+import font800 from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-800.woff2?url';
+
+interface Props {
+  title: string;
+  description: string;
+  lang?: string;
+  theme?: string;
+  site: string;
+  basePath: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+  ogType?: string;
+  twitterCard?: string;
+  noindex?: boolean;
+  preloadFonts?: boolean;
+}
+
+const {
+  title,
+  description,
+  lang = 'en',
+  theme = 'theme-auto',
+  site,
+  basePath,
+  ogTitle,
+  ogDescription,
+  ogImage,
+  ogType = 'website',
+  twitterCard = 'summary',
+  noindex = false,
+  preloadFonts = false,
+} = Astro.props;
+
+// canonical / og:url：用 Astro 的 base（import.meta.env.BASE_URL，项目页为 '/links'，用户页为 '/'）
+// 拼接站点内路径，不依赖 Astro.url.pathname 是否已带 base。
+// 若 pathname 已含 base 先剥掉再统一拼回（避免 /links/links/）；base='/' 时不会出现 '//privacy/'。
+const basePrefix = import.meta.env.BASE_URL.replace(/\/+$/, ''); // '' 或 '/links'
+let routePath = Astro.url.pathname;
+if (basePrefix && (routePath === basePrefix || routePath.startsWith(`${basePrefix}/`))) {
+  routePath = routePath.slice(basePrefix.length) || '/';
+}
+if (!routePath.startsWith('/')) routePath = `/${routePath}`;
+const canonical = new URL(`${basePrefix}${routePath}`, site).toString();
+const favicon = withBase(basePath, '/images/avatar.png');
+---
+
+<!DOCTYPE html>
+<html class={theme} lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>{title}</title>
+    <link rel="icon" type="image/png" href={favicon} />
+
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+
+    {ogTitle && <meta property="og:type" content={ogType} />}
+    {ogTitle && <meta property="og:title" content={ogTitle} />}
+    {ogTitle && <meta property="og:description" content={ogDescription} />}
+    {ogTitle && <meta property="og:url" content={canonical} />}
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    {ogTitle && <meta name="twitter:card" content={twitterCard} />}
+
+    {preloadFonts && (
+      <>
+        <link rel="preload" href={fontRegular} as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href={font700} as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href={font800} as="font" type="font/woff2" crossorigin />
+      </>
+    )}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

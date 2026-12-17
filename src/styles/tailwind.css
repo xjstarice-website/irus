@@ -1,0 +1,18 @@
+/*
+ * Tailwind CSS 4 入口（按官方 Vite / Astro 安装方式接入）
+ * https://tailwindcss.com/docs/installation/using-vite
+ *
+ * 这里只引入 Tailwind 的 theme 与 utilities，不引入 preflight（全局重置）。
+ * 原因：preflight 会改动 html 的 font-family / line-height / tab-size、
+ * -webkit-tap-highlight-color、-webkit-text-size-adjust、全局 border-style、
+ * img 的 vertical-align 等计算样式；LittleLink 已有自己的 reset.css / style.css，
+ * 为保持原站外观完全不变，按官方文档禁用 preflight：
+ * https://tailwindcss.com/docs/preflight#disabling-preflight
+ *
+ * 本文件在 BaseLayout.astro 中位于 reset.css / style.css / brands.css 之后引入。
+ * 注意：Tailwind 生成的样式位于 Cascade Layer 内，而 LittleLink 原样式是未分层样式，
+ * 未分层样式优先级高于分层样式——同一属性冲突时原 LittleLink 规则会胜出。
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);

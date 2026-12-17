@@ -1,0 +1,63 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LinkButton from '../components/LinkButton.astro';
+import { loadConfig, withBase } from '../lib/config';
+
+const config = loadConfig();
+const avatar = withBase(config.basePath, '/images/avatar.png');
+const avatar2x = withBase(config.basePath, '/images/avatar@2x.png');
+---
+
+<BaseLayout
+  title={config.title}
+  description={config.description}
+  lang={config.lang}
+  theme={config.theme}
+  site={config.site}
+  basePath={config.basePath}
+  ogTitle={config.ogTitle}
+  ogDescription={config.ogDescription}
+  ogImage={config.ogImage}
+  ogType={config.ogType}
+  twitterCard={config.twitterCard}
+  noindex={config.noindex}
+  preloadFonts={true}
+>
+  <div class="container">
+    <div class="column">
+      <main>
+        <img
+          class={`avatar ${config.avatarShape}`}
+          src={avatar}
+          srcset={`${avatar2x} 2x`}
+          alt={config.name}
+          width="128"
+          height="128"
+          fetchpriority="high"
+        />
+        <h1>{config.name}</h1>
+        <p>{config.bio}</p>
+
+        <nav class="button-stack" aria-label="Links">
+          {config.linkSections.map((section, sectionIndex) => (
+            <>
+              {sectionIndex > 0 && <hr class="link-divider" aria-hidden="true" />}
+              <div
+                class="link-section"
+                role={section.title ? 'group' : undefined}
+                aria-labelledby={section.title ? `link-section-title-${sectionIndex}` : undefined}
+              >
+                {section.title && (
+                  <h2 class="link-section-title" id={`link-section-title-${sectionIndex}`}>{section.title}</h2>
+                )}
+                {section.links.map((link) => <LinkButton link={link} basePath={config.basePath} />)}
+              </div>
+            </>
+          ))}
+        </nav>
+      </main>
+
+      <footer set:html={config.footer} />
+    </div>
+  </div>
+</BaseLayout>

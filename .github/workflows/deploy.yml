@@ -1,0 +1,162 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Profile name (default / alice / bob ...)'
+        required: false
+        default: ''
+
+# 构建作业只需要读仓库；pages:write / id-token:write 只授予 deploy 作业
+permissions:
+  contents: read
+
+# 同一时间只允许一个 Pages 部署；不取消进行中的部署，避免部署到一半被打断
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # 档案选择顺序：手动 dispatch 输入 > 仓库变量 PROFILE > default
+      # 只允许字母数字、连字符、下划线，防止路径穿越
+      - name: Resolve profile
+        id: profile
+        env:
+          INPUT_PROFILE: ${{ github.event.inputs.profile }}
+          VAR_PROFILE: ${{ vars.PROFILE }}
+        run: |
+          P="${INPUT_PROFILE:-$VAR_PROFILE}"
+          P="${P:-default}"
+          # 用 case 而不是 grep：grep 逐行匹配，带换行的输入会有一行通过而被放行
+          case "$P" in
+            ''|*[!A-Za-z0-9_-]*)
+              echo "::error::非法的 PROFILE 名称，只能包含字母、数字、连字符和下划线"
+              exit 1
+              ;;
+          esac
+          echo "Using profile: $P"
+          echo "name=$P" >> "$GITHUB_OUTPUT"
+
+      # profiles/<name>.env 被 gitignore，GitHub 上通常不存在；
+      # 若有人提交或用其他方式提供了该文件，仍然复制为 .env（可选，不强制）
+      - name: Prepare .env from profile (optional)
+        env:
+          PROFILE_NAME: ${{ steps.profile.outputs.name }}
+        run: |
+          if [ -f "profiles/${PROFILE_NAME}.env" ]; then
+            cp "profiles/${PROFILE_NAME}.env" .env
+            echo "Copied profiles/${PROFILE_NAME}.env -> .env"
+          else
+            echo "profiles/${PROFILE_NAME}.env not found (正常：链接一般走 Secrets 或 src/profiles JSON)"
+          fi
+          {
+            echo "PROFILE=${PROFILE_NAME}"
+            echo "LITTLELINK_PROFILE=${PROFILE_NAME}"
+          } >> .env
+
+      # 选了不存在的档案就直接失败，不要悄悄退回 default
+      - name: Check profile exists
+        env:
+          PROFILE_NAME: ${{ steps.profile.outputs.name }}
+        run: |
+          if [ ! -f "profiles/${PROFILE_NAME}.env" ] && [ ! -f "src/profiles/${PROFILE_NAME}.json" ]; then
+            echo "::error::找不到档案 ${PROFILE_NAME}：既没有 profiles/${PROFILE_NAME}.env 也没有 src/profiles/${PROFILE_NAME}.json"
+            exit 1
+          fi
+          echo "Profile ${PROFILE_NAME} OK"
+
+      # 可选：仓库变量 CUSTOM_DOMAIN 有值时写入 CNAME 留档。
+      # 通过 Actions 发布时 GitHub 会忽略这个文件，域名仍需在
+      # Settings → Pages → Custom domain 手动填写（只需一次）。
+      - name: Custom domain CNAME (optional)
+        if: ${{ vars.CUSTOM_DOMAIN != '' }}
+        env:
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+        run: |
+          mkdir -p public
+          printf '%s\n' "${CUSTOM_DOMAIN//[[:space:]]/}" > public/CNAME
+          echo "Wrote public/CNAME: $CUSTOM_DOMAIN"
+
+      # 三个链接 Secret（PUBLIC_LINKS / PUBLIC_LINKS_EXECUTIVE / PUBLIC_LINKS_COMPANY）都可能是多行值。
+      # 只在确实有值（非纯空白）时写入 GITHUB_ENV：空 Secret 不注入，构建时回退 JSON 档案。
+      # 用随机分隔符的 heredoc 写 GITHUB_ENV，多行原样保留。
+      - name: Export link secrets (only when set)
+        env:
+          SECRET_PUBLIC_LINKS: ${{ secrets.PUBLIC_LINKS }}
+          SECRET_PUBLIC_LINKS_EXECUTIVE: ${{ secrets.PUBLIC_LINKS_EXECUTIVE }}
+          SECRET_PUBLIC_LINKS_COMPANY: ${{ secrets.PUBLIC_LINKS_COMPANY }}
+        run: |
+          export_one() {
+            local name="$1" value="$2"
+            if [ -z "${value//[[:space:]]/}" ]; then
+              echo "$name 未设置，跳过"
+              return 0
+            fi
+            # 随机分隔符，防止 Secret 内容里恰好出现同名行
+            local delim="ghadelimiter_$(openssl rand -hex 16)"
+            {
+              echo "${name}<<${delim}"
+              printf '%s' "$value"
+              echo
+              echo "${delim}"
+            } >> "$GITHUB_ENV"
+            echo "$name 已注入"
+          }
+          export_one PUBLIC_LINKS "$SECRET_PUBLIC_LINKS"
+          export_one PUBLIC_LINKS_EXECUTIVE "$SECRET_PUBLIC_LINKS_EXECUTIVE"
+          export_one PUBLIC_LINKS_COMPANY "$SECRET_PUBLIC_LINKS_COMPANY"
+
+      # withastro/action v6 默认 Node 24，自动 npm install + astro build + 上传 dist/
+      # Secrets 通过 env 注入构建进程，不拼进 shell、不追加进 .env，
+      # 含引号 / $() / 反引号的值都会原样到达 Vite
+      # 未设置的 Secret 是空字符串，src/lib/config.ts 的 pick() 会当作未配置并回退 JSON 档案
+      - name: Build and upload Pages artifact
+        uses: withastro/action@v6
+        env:
+          # astro.config.mjs 优先读 process.env.SITE / process.env.BASE_PATH，
+          # 所以站点地址和子路径各传两个名字：SITE/BASE_PATH 给 astro.config.mjs，
+          # PUBLIC_SITE_URL/PUBLIC_BASE_PATH 给 src/lib/config.ts
+          SITE: ${{ secrets.PUBLIC_SITE_URL }}
+          BASE_PATH: ${{ secrets.PUBLIC_BASE_PATH }}
+          PUBLIC_SITE_URL: ${{ secrets.PUBLIC_SITE_URL }}
+          PUBLIC_BASE_PATH: ${{ secrets.PUBLIC_BASE_PATH }}
+          PUBLIC_PROFILE_NAME: ${{ secrets.PUBLIC_PROFILE_NAME }}
+          PUBLIC_PROFILE_BIO: ${{ secrets.PUBLIC_PROFILE_BIO }}
+          PUBLIC_PROFILE_TITLE: ${{ secrets.PUBLIC_PROFILE_TITLE }}
+          PUBLIC_PROFILE_DESCRIPTION: ${{ secrets.PUBLIC_PROFILE_DESCRIPTION }}
+          PUBLIC_PROFILE_LANG: ${{ secrets.PUBLIC_PROFILE_LANG }}
+          PUBLIC_PROFILE_THEME: ${{ secrets.PUBLIC_PROFILE_THEME }}
+          PUBLIC_PROFILE_AVATAR_SHAPE: ${{ secrets.PUBLIC_PROFILE_AVATAR_SHAPE }}
+          PUBLIC_PROFILE_NOINDEX: ${{ secrets.PUBLIC_PROFILE_NOINDEX }}
+          PUBLIC_PROFILE_FOOTER: ${{ secrets.PUBLIC_PROFILE_FOOTER }}
+          PUBLIC_OG_TITLE: ${{ secrets.PUBLIC_OG_TITLE }}
+          PUBLIC_OG_DESCRIPTION: ${{ secrets.PUBLIC_OG_DESCRIPTION }}
+          PUBLIC_OG_IMAGE: ${{ secrets.PUBLIC_OG_IMAGE }}
+          PUBLIC_OG_TYPE: ${{ secrets.PUBLIC_OG_TYPE }}
+          PUBLIC_TWITTER_CARD: ${{ secrets.PUBLIC_TWITTER_CARD }}
+          # 链接信息（PUBLIC_LINKS / PUBLIC_LINKS_EXECUTIVE / PUBLIC_LINKS_COMPANY）
+          # 不在这里的 env 里，由上面 Export link secrets 步骤写入 GITHUB_ENV（支持多行）
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

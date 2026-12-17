@@ -1,0 +1,333 @@
+/**
+ * LittleLink profile loader
+ * 个人信息与链接从 env 读取；也支持 profiles/<name>.json 作为补充/覆盖。
+ *
+ * 优先级：env (PUBLIC_*) > profiles/<PROFILE>.json > profiles/default.json
+ */
+
+export interface LinkItem {
+  button: string;   // brands.css 类名，如 button-github
+  icon: string;     // public/images/icons/ 下的文件名
+  label: string;
+  href: string;
+  target?: string;  // 默认 _blank
+  rel?: string;     // 默认 noopener
+}
+
+export interface LinkSection {
+  title: string;    // 空字符串 = 旧版单列布局（不显示小标题）
+  links: LinkItem[];
+}
+
+/** 两段式链接的小标题（首页按 Executive Portfolio → 分隔线 → Company Portfolio 渲染） */
+export const SECTION_TITLES = {
+  executive: 'Executive Portfolio',
+  company: 'Company Portfolio',
+} as const;
+
+export interface SiteConfig {
+  site: string;
+  basePath: string;
+  name: string;
+  bio: string;
+  title: string;
+  description: string;
+  lang: string;
+  theme: 'theme-auto' | 'theme-light' | 'theme-dark';
+  avatarShape: 'avatar--rounded' | 'avatar--soft' | 'avatar--none';
+  footer: string;
+  ogTitle: string;
+  ogDescription: string;
+  ogImage: string;
+  ogType: string;
+  twitterCard: string;
+  noindex: boolean;
+  links: LinkItem[];
+  linkSections: LinkSection[];
+}
+
+export const DEFAULT_FOOTER =
+  '<a href="/privacy/">Privacy Policy</a> | Build your own by forking <a href="https://littlelink.io" target="_blank" rel="noopener">LittleLink</a>';
+
+const env = import.meta.env;
+
+function pick<T>(envVal: unknown, jsonVal: T | undefined, fallback: T): T {
+  if (envVal !== undefined && envVal !== null && envVal !== '') return envVal as T;
+  if (jsonVal !== undefined && jsonVal !== null && jsonVal !== '') return jsonVal;
+  return fallback;
+}
+
+/**
+ * 解析 PUBLIC_LINKS
+ * 支持两种写法：
+ * 1. JSON 数组
+ *    PUBLIC_LINKS=[{"button":"button-github","icon":"github.svg","label":"GitHub","href":"https://..."}]
+ * 2. 管道格式，记录之间用换行或字面 \n 分隔
+ *    PUBLIC_LINKS=button-github|github.svg|GitHub|https://...
+ */
+export function parseLinks(raw: unknown): LinkItem[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+
+  // 已经是数组/对象（来自 JSON profile）
+  if (Array.isArray(raw)) {
+    return raw.map((item) => normalizeLink(item));
+  }
+  if (typeof raw === 'object') {
+    return [normalizeLink(raw as Record<string, unknown>)];
+  }
+
+  const text = String(raw).trim();
+
+  // JSON 格式
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      const arr = Array.isArray(parsed) ? parsed : [parsed];
+      return arr.map((item) => normalizeLink(item));
+    } catch {
+      console.warn('[littlelink] PUBLIC_LINKS 不是合法 JSON，尝试管道格式');
+    }
+  }
+
+  // 管道格式：
+  // - 真实换行（含 CRLF）一定是记录分隔符，先按它拆行；
+  // - 字面 \n 通常是记录分隔符，但 Windows 路径（如 C:\new\notes）里也会出现这两个字符。
+  //   见 splitLiteralNewline：只有拼回后像盘符路径（X:\...）时才把字面 \n 当作路径的一部分，
+  //   否则仍按记录分隔符处理；拼不回 4 字段的残段交给下面的字段数校验报警并跳过。
+  const records = text
+    .split(/\r?\n/)
+    .flatMap((line) => splitLiteralNewline(line))
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const links: LinkItem[] = [];
+  for (const line of records) {
+    const fields = line.split('|').map((s) => s.trim());
+    if (fields.length !== 4) {
+      const message =
+        `[littlelink] 跳过格式错误的链接记录：需要恰好 4 个字段（button|icon|label|href），实际 ${fields.length} 个。` +
+        `记录：${JSON.stringify(line)}。` +
+        '提示：URL 中的 | 请写成 %7C；值里的字面 \\n 会被当作记录分隔符，含 Windows 路径的值请改用 JSON 数组或 profile JSON。';
+      // 首页和隐私页各自调用一次 loadConfig，同一条记录只警告一次，避免构建日志重复
+      if (!warnedRecords.has(message)) {
+        warnedRecords.add(message);
+        console.warn(message);
+      }
+      continue;
+    }
+    const [button, icon, label, href] = fields;
+    links.push({
+      button: button || 'button-default',
+      icon: icon || '',
+      label: label || '',
+      href: href || '#',
+    });
+  }
+  return links;
+}
+
+const warnedRecords = new Set<string>();
+
+/** `record` 按 | 拆出的字段数（用于判断字面 \n 是分隔符还是路径的一部分） */
+function countFields(record: string): number {
+  return record.split('|').length;
+}
+
+/**
+ * 把一行（真实换行之间的一段）按字面 \n 拆成记录，并尽量还原被 Windows 路径切断的记录。
+ *
+ * 字面 \n 本身无法与路径里的 `\n`（如 C:\new）区分，这里用一条保守规则：
+ * - 只有当前记录（按 | 拆后的最后一段）拼上下一段后，形如 `X:\...`（盘符 + 冒号 + 反斜杠）
+ *   时，才认为这段字面 \n 是路径的一部分，把它拼回去；
+ * - 拼回路径片段后，若下一段含 | 且拼回后正好 4 个字段，则继续拼回（记录尾部被 \n 切开的部分）；
+ * - 其余情况一律仍把字面 \n 当作记录分隔符。
+ * 这样正常的 4 字段记录、被路径切开成 `...|C:` + `ew` + `otes|...` 的记录都能还原；
+ * 拼不回 4 字段的残段原样输出，由调用方按“字段数不是 4”报警并跳过。
+ */
+function splitLiteralNewline(line: string): string[] {
+  const tokens = line.split(/\\n/).map((t) => t.trim()).filter(Boolean);
+  const out: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let record = tokens[i];
+    let recordFields = countFields(record);
+    let absorbedPathFragment = false;
+    i++;
+    while (i < tokens.length) {
+      const next = tokens[i];
+      const nextFields = countFields(next);
+      if (nextFields === 1 && recordFields <= 4) {
+        const candidate = `${record}\\n${next}`;
+        const tail = candidate.slice(candidate.lastIndexOf('|') + 1);
+        if (!/^[A-Za-z]:\\/.test(tail)) break;
+        record = candidate;
+        absorbedPathFragment = true;
+        i++;
+        continue;
+      }
+      const mergedFields = recordFields + nextFields - 1;
+      if (absorbedPathFragment && recordFields < 4 && mergedFields <= 4) {
+        record = `${record}\\n${next}`;
+        recordFields = mergedFields;
+        i++;
+        continue;
+      }
+      break;
+    }
+    out.push(record);
+  }
+  return out;
+}
+
+function normalizeLink(item: Record<string, unknown>): LinkItem {
+  return {
+    button: String(item.button ?? item.buttonClass ?? 'button-default'),
+    icon: String(item.icon ?? ''),
+    label: String(item.label ?? item.title ?? ''),
+    href: String(item.href ?? item.url ?? '#'),
+    target: item.target as string | undefined,
+    rel: item.rel as string | undefined,
+  };
+}
+
+function joinPath(base: string, path: string): string {
+  const b = base.replace(/\/+$/, '');
+  const p = path.startsWith('/') ? path : `/${path}`;
+  return `${b}${p}`;
+}
+
+export function loadConfig(): SiteConfig {
+  const profileName = env.PROFILE || env.LITTLELINK_PROFILE || 'default';
+
+  // 同步读取 profiles/*.json（Astro 构建时可用 import.meta.glob 的 eager 模式）
+  // 这里用 Vite 的 import.meta.glob 只取 JSON 默认导出
+  let json: Record<string, unknown> = {};
+  try {
+    const modules = import.meta.glob('/src/profiles/*.json', { eager: true, import: 'default' }) as Record<string, Record<string, unknown>>;
+    const exact = modules[`/src/profiles/${profileName}.json`];
+    const fallback = modules['/src/profiles/default.json'];
+    json = exact ?? fallback ?? {};
+  } catch {
+    json = {};
+  }
+
+  const site = pick(env.PUBLIC_SITE_URL, json.site as string, 'https://example.github.io');
+  const basePath = pick(env.PUBLIC_BASE_PATH, json.basePath as string, '/').replace(/\/+$/, '') || '/';
+  const name = pick(env.PUBLIC_PROFILE_NAME, json.name as string, 'LittleLink');
+  const bio = pick(env.PUBLIC_PROFILE_BIO, json.bio as string, 'An open source DIY Linktree alternative.');
+  const title = pick(env.PUBLIC_PROFILE_TITLE, json.title as string, name);
+  const description = pick(
+    env.PUBLIC_PROFILE_DESCRIPTION,
+    json.description as string,
+    'Replace this with your own, this appears in search results and when sharing.',
+  );
+  const lang = pick(env.PUBLIC_PROFILE_LANG, json.lang as string, 'en');
+  const themeRaw = pick(env.PUBLIC_PROFILE_THEME, json.theme as string, 'theme-auto');
+  const theme = (['theme-auto', 'theme-light', 'theme-dark'].includes(String(themeRaw))
+    ? themeRaw
+    : 'theme-auto') as SiteConfig['theme'];
+  const avatarShapeRaw = pick(env.PUBLIC_PROFILE_AVATAR_SHAPE, json.avatarShape as string, 'avatar--rounded');
+  const avatarShape = (['avatar--rounded', 'avatar--soft', 'avatar--none'].includes(String(avatarShapeRaw))
+    ? avatarShapeRaw
+    : 'avatar--rounded') as SiteConfig['avatarShape'];
+  const footer = resolveFooter(
+    pick(
+      env.PUBLIC_PROFILE_FOOTER,
+      json.footer as string,
+      DEFAULT_FOOTER,
+    ),
+    basePath,
+  );
+
+  const ogTitle = pick(env.PUBLIC_OG_TITLE, json.ogTitle as string, name);
+  const ogDescription = pick(env.PUBLIC_OG_DESCRIPTION, json.ogDescription as string, description);
+  const ogImageRaw = pick(env.PUBLIC_OG_IMAGE, json.ogImage as string, '/images/avatar@2x.png');
+  const ogImage = ogImageRaw.startsWith('http')
+    ? ogImageRaw
+    : new URL(joinPath(basePath, ogImageRaw), site).toString();
+  const ogType = pick(env.PUBLIC_OG_TYPE, json.ogType as string, 'website');
+  const twitterCard = pick(env.PUBLIC_TWITTER_CARD, json.twitterCard as string, 'summary');
+
+  // 首页是否加 <meta name="robots" content="noindex">：README / DEPLOY 说明见「noindex」
+  // 只认 true / 1 / yes / on（不区分大小写）；其他值、未设置、留空都视为 false。
+  const noindexRaw = pick<unknown>(env.PUBLIC_PROFILE_NOINDEX, json.noindex, false);
+  const noindex = noindexRaw === true || /^(1|true|yes|on)$/i.test(String(noindexRaw).trim());
+
+  // 链接：
+  // - 两段式（新）：PUBLIC_LINKS_EXECUTIVE / PUBLIC_LINKS_COMPANY（或 JSON 的 linksExecutive / linksCompany）
+  //   渲染成「Executive Portfolio → 分隔线 → Company Portfolio」；
+  // - 旧版单列：PUBLIC_LINKS / JSON links，保持兼容。
+  // 优先级（和其余字段一致：env 整体优先于 JSON 档案）：
+  //   1) 环境变量里设置了任一组的 var（EXECUTIVE/COMPANY）→ 用两段式（同名字段 env 优先，缺的组回退 JSON）；
+  //   2) 环境变量里只设置了旧版 PUBLIC_LINKS → 旧版单列（不再被 JSON 里的两段式覆盖）；
+  //   3) 环境变量里三个都没设置 → 用 JSON 的两段式；JSON 也没有才回退 JSON 的 links。
+  const hasValue = (v: unknown): boolean => {
+    if (typeof v === 'string') return v.trim() !== '';
+    if (Array.isArray(v)) return v.length > 0;
+    return v !== undefined && v !== null;
+  };
+  const envHasSections = hasValue(env.PUBLIC_LINKS_EXECUTIVE) || hasValue(env.PUBLIC_LINKS_COMPANY);
+  const envHasLegacy = hasValue(env.PUBLIC_LINKS);
+
+  const linkSections: LinkSection[] = [];
+  if (envHasSections) {
+    const executiveLinks = parseLinks(pick(env.PUBLIC_LINKS_EXECUTIVE, json.linksExecutive, undefined));
+    const companyLinks = parseLinks(pick(env.PUBLIC_LINKS_COMPANY, json.linksCompany, undefined));
+    if (executiveLinks.length > 0) linkSections.push({ title: SECTION_TITLES.executive, links: executiveLinks });
+    if (companyLinks.length > 0) linkSections.push({ title: SECTION_TITLES.company, links: companyLinks });
+  } else if (envHasLegacy) {
+    const legacyLinks = parseLinks(env.PUBLIC_LINKS);
+    if (legacyLinks.length > 0) linkSections.push({ title: '', links: legacyLinks });
+  } else {
+    const executiveLinks = parseLinks(json.linksExecutive);
+    const companyLinks = parseLinks(json.linksCompany);
+    if (executiveLinks.length > 0 || companyLinks.length > 0) {
+      if (executiveLinks.length > 0) linkSections.push({ title: SECTION_TITLES.executive, links: executiveLinks });
+      if (companyLinks.length > 0) linkSections.push({ title: SECTION_TITLES.company, links: companyLinks });
+    } else {
+      const legacyLinks = parseLinks(json.links);
+      if (legacyLinks.length > 0) linkSections.push({ title: '', links: legacyLinks });
+    }
+  }
+  const links = linkSections.flatMap((section) => section.links);
+
+  return {
+    site,
+    basePath,
+    name,
+    bio,
+    title,
+    description,
+    lang,
+    theme,
+    avatarShape,
+    footer,
+    ogTitle,
+    ogDescription,
+    ogImage,
+    ogType,
+    twitterCard,
+    noindex,
+    links,
+    linkSections,
+  };
+}
+
+export function withBase(basePath: string, path: string): string {
+  if (/^https?:\/\//.test(path)) return path;
+  if (!basePath || basePath === '/') return path;
+  const b = basePath.replace(/\/+$/, '');
+  return path.startsWith('/') ? `${b}${path}` : `${b}/${path}`;
+}
+
+/**
+ * 页脚里指向隐私页的链接统一写成根相对路径 /privacy/（原版是 privacy.html，
+ * Astro 路由为 privacy/index.html）。部署在子路径时，按 basePath 补上前缀，
+ * 与其他站内资源一样走 withBase。自定义页脚里没有 /privacy/ 链接时原样返回，
+ * 不追加也不改动任何内容。
+ */
+export function resolveFooter(footer: string, basePath: string): string {
+  return footer.replace(/href\s*=\s*(["'])\/privacy\/\1/g, (_match, quote: string) => {
+    return `href=${quote}${withBase(basePath, '/privacy/')}${quote}`;
+  });
+}

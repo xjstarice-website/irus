@@ -1,0 +1,21 @@
+---
+// LinkButton — 与原版 index.html 的 <a class="button button-xxx"> 完全一致
+import type { LinkItem } from '../lib/config';
+import { withBase } from '../lib/config';
+
+interface Props {
+  link: LinkItem;
+  basePath: string;
+}
+
+const { link, basePath } = Astro.props;
+const target = link.target ?? '_blank';
+const rel = link.rel ?? 'noopener';
+const iconSrc = link.icon ? withBase(basePath, `/images/icons/${link.icon}`) : undefined;
+const iconAlt = `${link.label} Logo`;
+---
+
+<a class={`button ${link.button}`} href={link.href} target={target} rel={rel}>
+  {iconSrc && <img class="icon" aria-hidden="true" src={iconSrc} alt={iconAlt} />}
+  {link.label}
+</a>

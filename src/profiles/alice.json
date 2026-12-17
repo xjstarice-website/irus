@@ -1,0 +1,27 @@
+{
+  "name": "Alice",
+  "bio": "Designer & developer. Coffee-powered.",
+  "title": "Alice — Links",
+  "description": "Alice's official link page: portfolio, GitHub, writing and ways to say hi.",
+  "lang": "en",
+  "theme": "theme-auto",
+  "avatarShape": "avatar--rounded",
+  "site": "https://alice.example.com",
+  "basePath": "/",
+  "footer": "<a href=\"/privacy/\">Privacy Policy</a> | Build your own by forking <a href=\"https://littlelink.io\" target=\"_blank\" rel=\"noopener\">LittleLink</a>",
+  "ogTitle": "Alice",
+  "ogDescription": "Designer & developer. Coffee-powered.",
+  "ogImage": "/images/avatar@2x.png",
+  "linksExecutive": [
+    { "button": "button-whatsapp", "icon": "whatsapp.svg", "label": "WhatsApp", "href": "https://wa.me/请填写你的WhatsApp号码" },
+    { "button": "button-faceb", "icon": "facebook.svg", "label": "Facebook", "href": "https://www.facebook.com/请填写你的个人主页" },
+    { "button": "button-linked", "icon": "linkedin.svg", "label": "LinkedIn", "href": "https://www.linkedin.com/in/请填写你的个人主页" },
+    { "button": "button-default", "icon": "generic-email.svg", "label": "Email Me", "href": "mailto:请填写你的邮箱" }
+  ],
+  "linksCompany": [
+    { "button": "button-default", "icon": "generic-website.svg", "label": "Company Website", "href": "https://请填写公司网站" },
+    { "button": "button-instagram", "icon": "instagram.svg", "label": "Instagram", "href": "https://www.instagram.com/请填写公司账号" },
+    { "button": "button-faceb", "icon": "facebook.svg", "label": "Facebook", "href": "https://www.facebook.com/请填写公司主页" },
+    { "button": "button-linked", "icon": "linkedin.svg", "label": "LinkedIn", "href": "https://www.linkedin.com/company/请填写公司主页" }
+  ]
+}

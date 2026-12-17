@@ -1,0 +1,49 @@
+/*
+ * 两段式链接（Executive Portfolio / Company Portfolio）
+ * 新增的页面元素样式：原版 reset.css / style.css / brands.css 保持逐字节不动。
+ *
+ * 首页 `.button-stack` 里有两个分组：
+ *   <h2 class="link-section-title">Executive Portfolio</h2> …按钮…
+ *   <hr class="link-divider">
+ *   <h2 class="link-section-title">Company Portfolio</h2> …按钮…
+ * 旧版单列 PUBLIC_LINKS 不带标题/分隔线，不受这些规则影响。
+ */
+
+.link-section {
+	text-align: center;
+}
+
+/* 覆盖 style.css 里给隐私页用的全局 h2 字号，这里作为按钮上方的小标题 */
+.link-section-title,
+.container .link-section-title {
+	margin: 0 0 var(--spacing-s) 0;
+	font-size: var(--scale-0);        /* 16px */
+	font-weight: 700;
+	line-height: 1.3;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: inherit;
+	opacity: 0.75;
+	text-align: center;
+	word-wrap: break-word;
+	overflow-wrap: break-word;
+}
+
+/* 两组之间的分割线：与按钮同宽，颜色跟随当前主题文字色 */
+.link-divider {
+	width: 100%;
+	max-width: 18.75rem;              /* 与 .button 同宽 300px */
+	margin: var(--spacing-s) auto var(--spacing-l);
+	padding: 0;
+	border: 0;
+	border-top: 1px solid currentColor;
+	opacity: 0.25;
+}
+
+@media (max-width: 34.375rem) {
+	/* style.css 的响应式规则会把全局 h2 改成 25px，这里保持小标题尺寸 */
+	.link-section-title,
+	.container .link-section-title {
+		font-size: var(--scale-0);
+	}
+}
