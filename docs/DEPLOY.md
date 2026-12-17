@@ -281,6 +281,8 @@ git ls-files | grep -E '^\.env$|profiles/.*\.env$'
 | `PUBLIC_PROFILE_LANG` | 可选 | `<html lang>` | `en` / `zh-CN` | `en` |
 | `PUBLIC_PROFILE_THEME` | 可选 | 主题 | `theme-auto` | `theme-auto`；**非法值也回退 `theme-auto`** |
 | `PUBLIC_PROFILE_AVATAR_SHAPE` | 可选 | 头像形状 | `avatar--rounded` | `avatar--rounded`；**非法值也回退 `avatar--rounded`** |
+| `PUBLIC_PROFILE_AVATAR` | 可选 | 头像图片链接（站内路径或 `https://` 外链） | `/images/avatar.png` | `/images/avatar.png` |
+| `PUBLIC_PROFILE_AVATAR_2X` | 可选 | 2x 头像链接（`srcset` 2x） | `/images/avatar@2x.png` | 仅默认头像回退 `/images/avatar@2x.png`；自定义外链且未填时不输出 srcset |
 | `PUBLIC_PROFILE_NOINDEX` | 可选 | 首页加 `<meta name="robots" content="noindex">`（搜索引擎不收录；隐私页本来就有） | `true` / `false` | `false`；只有 `true`/`1`/`yes`/`on` 为真，其他值都按 `false` |
 | `PUBLIC_PROFILE_FOOTER` | 可选 | 页脚 HTML | 见下方说明 | LittleLink 默认署名（含 `/privacy/` 链接） |
 | `PUBLIC_OG_TITLE` | 可选 | og:title | `Alice` | 同 `PUBLIC_PROFILE_NAME`（见 3.1） |
@@ -960,6 +962,7 @@ JSON 格式是一组 `"键":"值"` 对象，适合会写 JSON 的人，或者需
 **头像**
 
 - 替换 `public/images/avatar.png`（128×128）和 `public/images/avatar@2x.png`（256×256），文件名不要改。
+- 头像可用 `PUBLIC_PROFILE_AVATAR` 指定图片链接（站内路径或 `https://` 外链），`PUBLIC_PROFILE_AVATAR_2X` 可选提供 2x 图；不设则替换 `public/images/avatar.png`（128×128）和 `public/images/avatar@2x.png`（256×256），文件名不要改。
 - 形状由 `PUBLIC_PROFILE_AVATAR_SHAPE` 决定：`avatar--rounded`（圆形，默认）/ `avatar--soft`（圆角方形）/ `avatar--none`（直角方形）。
 
 **让搜索引擎不收录（noindex）**

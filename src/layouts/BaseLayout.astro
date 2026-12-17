@@ -26,6 +26,8 @@ interface Props {
   ogType?: string;
   twitterCard?: string;
   noindex?: boolean;
+  /** 头像链接（同时用作 favicon）；不传时回退站内 /images/avatar.png */
+  favicon?: string;
   preloadFonts?: boolean;
 }
 
@@ -42,6 +44,7 @@ const {
   ogType = 'website',
   twitterCard = 'summary',
   noindex = false,
+  favicon: faviconProp,
   preloadFonts = false,
 } = Astro.props;
 
@@ -55,7 +58,7 @@ if (basePrefix && (routePath === basePrefix || routePath.startsWith(`${basePrefi
 }
 if (!routePath.startsWith('/')) routePath = `/${routePath}`;
 const canonical = new URL(`${basePrefix}${routePath}`, site).toString();
-const favicon = withBase(basePath, '/images/avatar.png');
+const favicon = faviconProp || withBase(basePath, '/images/avatar.png');
 ---
 
 <!DOCTYPE html>

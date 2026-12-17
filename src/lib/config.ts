@@ -35,6 +35,10 @@ export interface SiteConfig {
   lang: string;
   theme: 'theme-auto' | 'theme-light' | 'theme-dark';
   avatarShape: 'avatar--rounded' | 'avatar--soft' | 'avatar--none';
+  /** 头像图片地址（已按 basePath 解析；可为 https:// 外链或站内路径） */
+  avatar: string;
+  /** 2x 头像图片地址；自定义头像未提供 2x 时为空字符串（不输出 srcset） */
+  avatar2x: string;
   footer: string;
   ogTitle: string;
   ogDescription: string;
@@ -230,6 +234,19 @@ export function loadConfig(): SiteConfig {
   const avatarShape = (['avatar--rounded', 'avatar--soft', 'avatar--none'].includes(String(avatarShapeRaw))
     ? avatarShapeRaw
     : 'avatar--rounded') as SiteConfig['avatarShape'];
+  // 头像图片链接：PUBLIC_PROFILE_AVATAR / JSON avatar，支持 https:// 外链或站内路径；
+  // 默认站内 /images/avatar.png（替换 public/images 下同名文件即可换头像）。
+  // PUBLIC_PROFILE_AVATAR_2X / JSON avatar2x 可选：显式提供时用于 srcset 2x；
+  // 未提供时仅当头像是默认站内图片才回退 /images/avatar@2x.png，自定义外链不输出 srcset。
+  const avatarRaw = pick(env.PUBLIC_PROFILE_AVATAR, json.avatar as string, '/images/avatar.png');
+  const avatar2xRaw = pick(env.PUBLIC_PROFILE_AVATAR_2X, json.avatar2x as string, '');
+  const toAssetUrl = (p: string): string => (/^https?:\/\//.test(p) ? p : withBase(basePath, p));
+  const avatar = toAssetUrl(avatarRaw);
+  const avatar2x = avatar2xRaw
+    ? toAssetUrl(avatar2xRaw)
+    : avatarRaw === '/images/avatar.png'
+      ? toAssetUrl('/images/avatar@2x.png')
+      : '';
   const footer = resolveFooter(
     pick(
       env.PUBLIC_PROFILE_FOOTER,
@@ -301,6 +318,8 @@ export function loadConfig(): SiteConfig {
     lang,
     theme,
     avatarShape,
+    avatar,
+    avatar2x,
     footer,
     ogTitle,
     ogDescription,

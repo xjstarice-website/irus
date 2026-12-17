@@ -1,11 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LinkButton from '../components/LinkButton.astro';
-import { loadConfig, withBase } from '../lib/config';
+import { loadConfig } from '../lib/config';
 
 const config = loadConfig();
-const avatar = withBase(config.basePath, '/images/avatar.png');
-const avatar2x = withBase(config.basePath, '/images/avatar@2x.png');
+const avatar = config.avatar;
+const avatar2x = config.avatar2x;
 ---
 
 <BaseLayout
@@ -21,6 +21,7 @@ const avatar2x = withBase(config.basePath, '/images/avatar@2x.png');
   ogType={config.ogType}
   twitterCard={config.twitterCard}
   noindex={config.noindex}
+  favicon={config.avatar}
   preloadFonts={true}
 >
   <div class="container">
@@ -29,7 +30,7 @@ const avatar2x = withBase(config.basePath, '/images/avatar@2x.png');
         <img
           class={`avatar ${config.avatarShape}`}
           src={avatar}
-          srcset={`${avatar2x} 2x`}
+          srcset={avatar2x ? `${avatar2x} 2x` : undefined}
           alt={config.name}
           width="128"
           height="128"

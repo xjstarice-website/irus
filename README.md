@@ -31,6 +31,8 @@ npm run dev
 | `PUBLIC_PROFILE_LANG` | `<html lang>` | `en` |
 | `PUBLIC_PROFILE_THEME` | `theme-auto` / `theme-light` / `theme-dark` | `theme-auto` |
 | `PUBLIC_PROFILE_AVATAR_SHAPE` | `avatar--rounded` / `avatar--soft` / `avatar--none` | `avatar--rounded` |
+| `PUBLIC_PROFILE_AVATAR` | 头像图片链接（站内路径或 `https://` 外链） | `/images/avatar.png` |
+| `PUBLIC_PROFILE_AVATAR_2X` | 2x 头像图片链接（用于 `srcset` 2x；自定义外链且未填时不输出 srcset） | `/images/avatar@2x.png`（仅默认头像） |
 | `PUBLIC_PROFILE_NOINDEX` | 设为 `true` 时首页加 `<meta name="robots" content="noindex">`（搜索引擎不收录；隐私页始终 noindex） | `false` |
 | `PUBLIC_PROFILE_FOOTER` | 页脚 HTML | LittleLink 署名 |
 | `PUBLIC_OG_TITLE` | og:title | 同 `PUBLIC_PROFILE_NAME` |
@@ -45,7 +47,7 @@ npm run dev
 
 留空等同于未设置：先回退到 JSON 档案里的同名字段，再回退到表中的默认值。
 
-头像替换 `public/images/avatar.png` 和 `avatar@2x.png`。
+头像可用 `PUBLIC_PROFILE_AVATAR`（可填 `https://` 外链）设置，或用 `PUBLIC_PROFILE_AVATAR_2X` 提供 2x 图；不设则使用站内 `public/images/avatar.png` 和 `avatar@2x.png`（替换这两个文件即可换头像），形状由 `PUBLIC_PROFILE_AVATAR_SHAPE` 决定。
 
 ### 链接格式
 
