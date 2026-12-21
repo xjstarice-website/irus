@@ -45,14 +45,13 @@
 }
 
 /* 斜体描述句（PUBLIC_PROFILE_DESCRIPTION）：
-   max-width 32ch（≈293px）与 300px 按钮列对齐，避开 2↔3 行翻转区；
-   text-wrap: balance 把 390px / 1440px 都均分为 3 行（约 216/216/255px），
-   不再出现手机端孤字 "quotes."、桌面端 "message me / for specs and quotes." 式的难看断点。
+   max-width 38.4ch = 原 32ch 放宽 20%（≈338px）：让「全品类 + 服务 + slogan」的新描述
+   在 390px 手机与 1440px 桌面都经 text-wrap: balance 恰好排成 3 行（手机容器内容宽 327px 自然封顶）；
    描述句是 env 动态文案，不用 <br>/&nbsp; 硬断，不自动断词。 */
 .profile-description,
 .container .profile-description {
 	margin: 0 auto var(--spacing-xl);
-	max-width: 32ch;
+	max-width: 38.4ch;
 	font-size: var(--scale-0);           /* 16px */
 	line-height: 1.5;
 	font-style: italic;
