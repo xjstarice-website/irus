@@ -34,12 +34,14 @@ npm run dev
 | `PUBLIC_PROFILE_AVATAR` | 头像图片链接（站内路径或 `https://` 外链） | `/images/avatar.png` |
 | `PUBLIC_PROFILE_AVATAR_2X` | 2x 头像图片链接（用于 `srcset` 2x；自定义外链且未填时不输出 srcset） | `/images/avatar@2x.png`（仅默认头像） |
 | `PUBLIC_PROFILE_NOINDEX` | 设为 `true` 时首页加 `<meta name="robots" content="noindex">`（搜索引擎不收录；隐私页始终 noindex） | `false` |
-| `PUBLIC_PROFILE_FOOTER` | 页脚 HTML | LittleLink 署名 |
+| `PUBLIC_PROFILE_FOOTER` | 页脚 HTML（每个 `<a>` 都会自动带 `rel="nofollow"`，已有 `noopener` 等会并入） | LittleLink 署名 |
 | `PUBLIC_OG_TITLE` | og:title | 同 `PUBLIC_PROFILE_NAME` |
 | `PUBLIC_OG_DESCRIPTION` | og:description | 同 `PUBLIC_PROFILE_DESCRIPTION` |
 | `PUBLIC_OG_IMAGE` | og:image | `/images/avatar@2x.png` |
 | `PUBLIC_OG_TYPE` | og:type | `website` |
 | `PUBLIC_TWITTER_CARD` | twitter:card | `summary` |
+| `PUBLIC_SECTION_TITLE_EXECUTIVE` | 第一组链接的小标题（首页分隔线上方） | `Talk to Iris` |
+| `PUBLIC_SECTION_TITLE_COMPANY` | 第二组链接的小标题（分隔线下方） | `Xingji Ice` |
 | `PUBLIC_LINKS_EXECUTIVE` | 第一部分「Executive Portfolio」的链接（个人联系：WhatsApp / Facebook / LinkedIn / Email），见下 | JSON 档案的 `linksExecutive` |
 | `PUBLIC_LINKS_COMPANY` | 第二部分「Company Portfolio」的链接（公司网站 / Instagram / Facebook / LinkedIn 公司主页），见下 | JSON 档案的 `linksCompany` |
 | `PUBLIC_LINKS` | 旧版单列链接列表（两组都没设置时才使用，保持兼容），见下 | JSON 档案的 `links` |

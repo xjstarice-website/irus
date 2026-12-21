@@ -13,6 +13,9 @@ node_modules/
 profiles/*.env
 !profiles/*.env.example
 
+# 本地工具临时配置（PicList CLI 的临时配置含图床凭据，绝不提交）
+.piclist-cli/
+
 # logs
 npm-debug.log*
 yarn-debug.log*

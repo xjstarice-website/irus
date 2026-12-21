@@ -8,7 +8,7 @@
   "avatarShape": "avatar--rounded",
   "site": "https://example.github.io",
   "basePath": "/",
-  "footer": "<a href=\"/privacy/\">Privacy Policy</a> | Build your own by forking <a href=\"https://littlelink.io\" target=\"_blank\" rel=\"noopener\">LittleLink</a>",
+  "footer": "<a href=\"/privacy/\" rel=\"nofollow\">Privacy Policy</a> | Build your own by forking <a href=\"https://littlelink.io\" target=\"_blank\" rel=\"noopener nofollow\">LittleLink</a>",
   "ogTitle": "LittleLink",
   "ogDescription": "An open source DIY Linktree alternative.",
   "ogImage": "/images/avatar@2x.png",

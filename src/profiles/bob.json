@@ -8,7 +8,7 @@
   "avatarShape": "avatar--soft",
   "site": "https://bob.example.com",
   "basePath": "/",
-  "footer": "<a href=\"/privacy/\">Privacy Policy</a> | Build your own by forking <a href=\"https://littlelink.io\" target=\"_blank\" rel=\"noopener\">LittleLink</a>",
+  "footer": "<a href=\"/privacy/\" rel=\"nofollow\">Privacy Policy</a> | Build your own by forking <a href=\"https://littlelink.io\" target=\"_blank\" rel=\"noopener nofollow\">LittleLink</a>",
   "ogTitle": "Bob",
   "ogDescription": "Indie hacker. Building in public.",
   "ogImage": "/images/avatar@2x.png",

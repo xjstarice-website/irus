@@ -9,13 +9,13 @@ interface Props {
 }
 
 const { link, basePath } = Astro.props;
-const target = link.target ?? '_blank';
+// mailto: 不开新标签（部分客户端会闪一个空白标签）；http(s) 等外链默认 _blank
+const target = link.target ?? (link.href.startsWith('mailto:') ? undefined : '_blank');
 const rel = link.rel ?? 'noopener';
 const iconSrc = link.icon ? withBase(basePath, `/images/icons/${link.icon}`) : undefined;
-const iconAlt = `${link.label} Logo`;
 ---
 
 <a class={`button ${link.button}`} href={link.href} target={target} rel={rel}>
-  {iconSrc && <img class="icon" aria-hidden="true" src={iconSrc} alt={iconAlt} />}
+  {iconSrc && <img class="icon" aria-hidden="true" src={iconSrc} alt="" />}
   {link.label}
 </a>

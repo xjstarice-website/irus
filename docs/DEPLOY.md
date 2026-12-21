@@ -290,6 +290,8 @@ git ls-files | grep -E '^\.env$|profiles/.*\.env$'
 | `PUBLIC_OG_IMAGE` | 可选 | og:image | `/images/avatar@2x.png` | `/images/avatar@2x.png`（见 3.1） |
 | `PUBLIC_OG_TYPE` | 可选 | og:type | `website` | `website`（见 3.1） |
 | `PUBLIC_TWITTER_CARD` | 可选 | twitter:card | `summary` | `summary`（见 3.1） |
+| `PUBLIC_SECTION_TITLE_EXECUTIVE` | 可选 | 第一组（个人联系）的小标题 | `Talk to Jerry` | `Talk to Iris` |
+| `PUBLIC_SECTION_TITLE_COMPANY` | 可选 | 第二组（公司主页）的小标题 | `Xingji Ice` | `Xingji Ice` |
 | `PUBLIC_LINKS_EXECUTIVE` | 推荐（两段式） | 第一部分「Executive Portfolio」：WhatsApp / Facebook（个人主页）/ LinkedIn（个人主页）/ Email | 见 [第 6 节](#6-写页面的链接信息public_links-完整教程) | JSON 档案的 `linksExecutive` |
 | `PUBLIC_LINKS_COMPANY` | 推荐（两段式） | 第二部分「Company Portfolio」：公司网站 / Instagram / Facebook（公司主页）/ LinkedIn（公司主页） | 见 [第 6 节](#6-写页面的链接信息public_links-完整教程) | JSON 档案的 `linksCompany` |
 | `PUBLIC_LINKS` | 可选（旧版单列，前两个都没设置时才用） | 不分组的链接列表 | 见 [第 6 节](#6-写页面的链接信息public_links-完整教程) | JSON 档案的 `links` 字段 |
@@ -298,7 +300,7 @@ git ls-files | grep -E '^\.env$|profiles/.*\.env$'
 
 - `PUBLIC_PROFILE_THEME` 只接受 `theme-auto` / `theme-light` / `theme-dark`；
 - `PUBLIC_PROFILE_AVATAR_SHAPE` 只接受 `avatar--rounded` / `avatar--soft` / `avatar--none`；
-- `PUBLIC_PROFILE_FOOTER` 是一段 HTML，会原样注入页脚。默认页脚里的 `href="/privacy/"` 会被自动改写成带 base 的路径（项目页变成 `/links/privacy/`）；自定义 footer 里如果没有 `/privacy/` 链接，就原样输出，不会追加。
+- `PUBLIC_PROFILE_FOOTER` 是一段 HTML，会注入页脚；页脚里每个 `<a>` 都会自动带 `rel="nofollow"`（没有 rel 就补上，已有 `noopener` 等会并入，已有 `nofollow` 不重复）。默认页脚里的 `href="/privacy/"` 会被自动改写成带 base 的路径（项目页变成 `/links/privacy/`）；自定义 footer 里如果没有 `/privacy/` 链接，不会追加。
 - 三个链接 Secret（`PUBLIC_LINKS_EXECUTIVE` / `PUBLIC_LINKS_COMPANY` / `PUBLIC_LINKS`）为空或纯空白时，工作流**不注入**（见 [7. 工作流逐步解析](#7-工作流逐步解析)），从而保留 JSON 档案里的链接。
 - 两段式（`EXECUTIVE` / `COMPANY`）与旧版 `PUBLIC_LINKS` 的优先级见 [6.2](#62-链接信息写在哪里三选一)。
 
@@ -944,20 +946,21 @@ JSON 格式是一组 `"键":"值"` 对象，适合会写 JSON 的人，或者需
 
 **页脚（首页最底下的那行）**
 
-- 来源：`PUBLIC_PROFILE_FOOTER`（Secret 或 `.env`）或 JSON 档案的 `"footer"`，内容是一段 HTML，原样注入页脚。
+- 来源：`PUBLIC_PROFILE_FOOTER`（Secret 或 `.env`）或 JSON 档案的 `"footer"`，内容是一段 HTML，注入页脚。
+- **`nofollow`**：页脚里每个 `<a>` 链接都会自动带 `rel="nofollow"`——没有 rel 时补 `rel="nofollow"`，已有 `rel="noopener"` 等时并入为 `rel="noopener nofollow"`，已有 `nofollow` 不重复。这是 `resolveFooter` 统一处理的，默认页脚、JSON 档案和 `PUBLIC_PROFILE_FOOTER` 都生效，不依赖你在 HTML 里手写；手写了的也会保留。
 - 默认内容：
 
   ```html
-  <a href="/privacy/">Privacy Policy</a> | Build your own by forking <a href="https://littlelink.io" target="_blank" rel="noopener">LittleLink</a>
+  <a href="/privacy/" rel="nofollow">Privacy Policy</a> | Build your own by forking <a href="https://littlelink.io" target="_blank" rel="noopener nofollow">LittleLink</a>
   ```
-- 其中的 `href="/privacy/"` 会按站点 base 自动改写：用户站是 `/privacy/`，项目页 `/links` 下自动变成 `/links/privacy/`。自定义页脚里没有 `/privacy/` 就原样输出，不会追加。
+- 其中的 `href="/privacy/"` 会按站点 base 自动改写：用户站是 `/privacy/`，项目页 `/links` 下自动变成 `/links/privacy/`。自定义页脚里没有 `/privacy/` 就不会追加。
 - GitHub Secret 里直接粘贴 HTML，不用加引号；本地 `.env` 里若值含 `#`（如 `© 2026 #1`）或混用引号，用**单引号**包住整段：`PUBLIC_PROFILE_FOOTER='<a href="/privacy/">Privacy Policy</a> | © 2026 Example'`。
 - 不想要 Privacy Policy 链接，就把页脚改成你自己的 HTML（不带 `/privacy/` 即可）。
 
 **隐私页 `/privacy/`**
 
 - 地址固定是 `/privacy/`（构建产物是 `privacy/index.html`），没有 `privacy.html`。
-- 页面文字写在 `src/pages/privacy.astro` 里（目前是原版自带的模板，含 `Example LLC` 等占位文字），要改就改这个文件；页面标题是 `Privacy Policy | <你的名字>`，已加 `noindex`。
+- 页面文字写在 `src/pages/privacy.astro` 里（目前是原版自带的模板，含 `Example LLC` 等占位文字），要改就改这个文件；页面标题是 `Privacy Policy | <你的名字>`，已加 `noindex`。页底的 LittleLink 署名链接带 `rel="noopener nofollow"`。
 
 **头像**
 

@@ -19,10 +19,13 @@ export interface LinkSection {
   links: LinkItem[];
 }
 
-/** 两段式链接的小标题（首页按 Executive Portfolio → 分隔线 → Company Portfolio 渲染） */
+/** 两段式链接的小标题默认值（首页按 Talk to Iris → 分隔线 → Xingji Ice 渲染）；
+ *  首字母大写（sentence case），CSS 不再做强转 uppercase。
+ *  每个档案可用 PUBLIC_SECTION_TITLE_EXECUTIVE / PUBLIC_SECTION_TITLE_COMPANY 覆盖
+ *  （JSON 字段 sectionTitleExecutive / sectionTitleCompany），未设置时用这里的默认值 */
 export const SECTION_TITLES = {
-  executive: 'Executive Portfolio',
-  company: 'Company Portfolio',
+  executive: 'Talk to Iris',
+  company: 'Xingji Ice',
 } as const;
 
 export interface SiteConfig {
@@ -51,7 +54,12 @@ export interface SiteConfig {
 }
 
 export const DEFAULT_FOOTER =
-  '<a href="/privacy/">Privacy Policy</a> | Build your own by forking <a href="https://littlelink.io" target="_blank" rel="noopener">LittleLink</a>';
+  '<a href="/privacy/" rel="nofollow">Privacy Policy</a> | Build your own by forking <a href="https://littlelink.io" target="_blank" rel="noopener nofollow">LittleLink</a>';
+
+/** PUBLIC_PROFILE_DESCRIPTION 未设置时的 meta 兜底文案；
+ *  首页渲染描述句时用它判断「用户没配置」，避免把占位句显示到页面上 */
+export const DEFAULT_DESCRIPTION =
+  'Replace this with your own, this appears in search results and when sharing.';
 
 const env = import.meta.env;
 
@@ -223,7 +231,7 @@ export function loadConfig(): SiteConfig {
   const description = pick(
     env.PUBLIC_PROFILE_DESCRIPTION,
     json.description as string,
-    'Replace this with your own, this appears in search results and when sharing.',
+    DEFAULT_DESCRIPTION,
   );
   const lang = pick(env.PUBLIC_PROFILE_LANG, json.lang as string, 'en');
   const themeRaw = pick(env.PUBLIC_PROFILE_THEME, json.theme as string, 'theme-auto');
@@ -270,6 +278,19 @@ export function loadConfig(): SiteConfig {
   const noindexRaw = pick<unknown>(env.PUBLIC_PROFILE_NOINDEX, json.noindex, false);
   const noindex = noindexRaw === true || /^(1|true|yes|on)$/i.test(String(noindexRaw).trim());
 
+  // 分组小标题（每档案可覆盖）：env > JSON > 默认（Talk to Iris / Xingji Ice）。
+  // 例：Jerry.env 写 PUBLIC_SECTION_TITLE_EXECUTIVE=Talk to Jerry；Irus.env 不写时保持 Talk to Iris。
+  const sectionTitleExecutive = pick(
+    env.PUBLIC_SECTION_TITLE_EXECUTIVE,
+    json.sectionTitleExecutive as string,
+    SECTION_TITLES.executive,
+  );
+  const sectionTitleCompany = pick(
+    env.PUBLIC_SECTION_TITLE_COMPANY,
+    json.sectionTitleCompany as string,
+    SECTION_TITLES.company,
+  );
+
   // 链接：
   // - 两段式（新）：PUBLIC_LINKS_EXECUTIVE / PUBLIC_LINKS_COMPANY（或 JSON 的 linksExecutive / linksCompany）
   //   渲染成「Executive Portfolio → 分隔线 → Company Portfolio」；
@@ -290,8 +311,8 @@ export function loadConfig(): SiteConfig {
   if (envHasSections) {
     const executiveLinks = parseLinks(pick(env.PUBLIC_LINKS_EXECUTIVE, json.linksExecutive, undefined));
     const companyLinks = parseLinks(pick(env.PUBLIC_LINKS_COMPANY, json.linksCompany, undefined));
-    if (executiveLinks.length > 0) linkSections.push({ title: SECTION_TITLES.executive, links: executiveLinks });
-    if (companyLinks.length > 0) linkSections.push({ title: SECTION_TITLES.company, links: companyLinks });
+    if (executiveLinks.length > 0) linkSections.push({ title: sectionTitleExecutive, links: executiveLinks });
+    if (companyLinks.length > 0) linkSections.push({ title: sectionTitleCompany, links: companyLinks });
   } else if (envHasLegacy) {
     const legacyLinks = parseLinks(env.PUBLIC_LINKS);
     if (legacyLinks.length > 0) linkSections.push({ title: '', links: legacyLinks });
@@ -299,13 +320,14 @@ export function loadConfig(): SiteConfig {
     const executiveLinks = parseLinks(json.linksExecutive);
     const companyLinks = parseLinks(json.linksCompany);
     if (executiveLinks.length > 0 || companyLinks.length > 0) {
-      if (executiveLinks.length > 0) linkSections.push({ title: SECTION_TITLES.executive, links: executiveLinks });
-      if (companyLinks.length > 0) linkSections.push({ title: SECTION_TITLES.company, links: companyLinks });
+      if (executiveLinks.length > 0) linkSections.push({ title: sectionTitleExecutive, links: executiveLinks });
+      if (companyLinks.length > 0) linkSections.push({ title: sectionTitleCompany, links: companyLinks });
     } else {
       const legacyLinks = parseLinks(json.links);
       if (legacyLinks.length > 0) linkSections.push({ title: '', links: legacyLinks });
     }
   }
+
   const links = linkSections.flatMap((section) => section.links);
 
   return {
@@ -340,13 +362,27 @@ export function withBase(basePath: string, path: string): string {
 }
 
 /**
- * 页脚里指向隐私页的链接统一写成根相对路径 /privacy/（原版是 privacy.html，
- * Astro 路由为 privacy/index.html）。部署在子路径时，按 basePath 补上前缀，
- * 与其他站内资源一样走 withBase。自定义页脚里没有 /privacy/ 链接时原样返回，
- * 不追加也不改动任何内容。
+ * 页脚处理：PUBLIC_PROFILE_FOOTER / JSON footer / 默认页脚都会经过这里。
+ * 1) 指向隐私页的根相对路径 /privacy/（原版是 privacy.html，Astro 路由为 privacy/index.html）
+ *    按 basePath 补前缀，与其他站内资源一样走 withBase；自定义页脚里没有 /privacy/ 时不追加。
+ * 2) 页脚里每个 <a> 都确保带 rel="nofollow"：没有 rel 就补上，已有 rel（如 noopener）就并入，
+ *    已有 nofollow 不重复——页脚链接（尤其是 littlelink.io 署名外链）不向外部传递权重。
  */
 export function resolveFooter(footer: string, basePath: string): string {
-  return footer.replace(/href\s*=\s*(["'])\/privacy\/\1/g, (_match, quote: string) => {
+  const withBaseHref = footer.replace(/href\s*=\s*(["'])\/privacy\/\1/g, (_match, quote: string) => {
     return `href=${quote}${withBase(basePath, '/privacy/')}${quote}`;
   });
+  return withBaseHref.replace(/<a\b[^>]*>/gi, addNofollowRel);
+}
+
+/** 给一个 <a …> 开标签并入 rel="nofollow"（保留原有 rel 词，如 noopener） */
+function addNofollowRel(tag: string): string {
+  const relPattern = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+  const match = tag.match(relPattern);
+  if (!match) return tag.replace(/^<a\b/i, (open) => `${open} rel="nofollow"`);
+  const current = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+  const tokens = current.split(/\s+/).filter(Boolean);
+  if (tokens.some((token) => token.toLowerCase() === 'nofollow')) return tag;
+  const merged = [...tokens, 'nofollow'].join(' ');
+  return tag.replace(relPattern, `rel="${merged}"`);
 }

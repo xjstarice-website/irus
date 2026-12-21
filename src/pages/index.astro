@@ -1,11 +1,14 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LinkButton from '../components/LinkButton.astro';
-import { loadConfig } from '../lib/config';
+import { loadConfig, DEFAULT_DESCRIPTION } from '../lib/config';
 
 const config = loadConfig();
 const avatar = config.avatar;
 const avatar2x = config.avatar2x;
+// 描述句仅在用户真正配置过 PUBLIC_PROFILE_DESCRIPTION / JSON description 时才渲染；
+// 占位文案（DEFAULT_DESCRIPTION）说明没配置，只留给 meta，不上页面。
+const hasDescription = config.description !== DEFAULT_DESCRIPTION;
 ---
 
 <BaseLayout
@@ -31,15 +34,16 @@ const avatar2x = config.avatar2x;
           class={`avatar ${config.avatarShape}`}
           src={avatar}
           srcset={avatar2x ? `${avatar2x} 2x` : undefined}
-          alt={config.name}
+          alt=""
           width="128"
           height="128"
           fetchpriority="high"
         />
         <h1>{config.name}</h1>
-        <p>{config.bio}</p>
+        <p class="profile-bio">{config.bio}</p>
+        {hasDescription && <p class="profile-description">{config.description}</p>}
 
-        <nav class="button-stack" aria-label="Links">
+        <nav class="button-stack" aria-label={`${config.name} contact and company links`}>
           {config.linkSections.map((section, sectionIndex) => (
             <>
               {sectionIndex > 0 && <hr class="link-divider" aria-hidden="true" />}

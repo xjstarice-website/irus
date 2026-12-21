@@ -12,6 +12,7 @@ import { withBase } from '../lib/config';
 import fontRegular from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-regular.woff2?url';
 import font700 from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-700.woff2?url';
 import font800 from '../fonts/open-sans-v34-vietnamese_latin-ext_latin_hebrew_greek-ext_greek_cyrillic-ext_cyrillic-800.woff2?url';
+import fontItalic from '../fonts/open-sans-italic-400-latin.woff2?url';
 
 interface Props {
   title: string;
@@ -89,6 +90,7 @@ const favicon = faviconProp || withBase(basePath, '/images/avatar.png');
         <link rel="preload" href={fontRegular} as="font" type="font/woff2" crossorigin />
         <link rel="preload" href={font700} as="font" type="font/woff2" crossorigin />
         <link rel="preload" href={font800} as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href={fontItalic} as="font" type="font/woff2" crossorigin />
       </>
     )}
   </head>
