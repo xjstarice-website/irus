@@ -181,3 +181,473 @@ body {
 		font-size: var(--scale-0);
 	}
 }
+
+/* ── WeChat 二维码弹层 ──────────────────────────────────────────────
+   点按钮 → 页面退后失焦（backdrop 压暗 + 模糊），白卡片 320ms 去模糊「对焦」；
+   关闭 200ms 更快；× / Esc / 点空白 / 返回键都能关。亮暗 token 与站点主题系统一致。 */
+
+/* 亮色 token（默认） */
+:root {
+	--wechat-card-bg: #ffffff;
+	--wechat-card-border: rgba(26, 26, 26, 0.08);
+	--wechat-card-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.06);
+	--wechat-text: #1a1a1a;
+	--wechat-desc: #525252;
+	--wechat-muted: #6b6b6b;
+	--wechat-hover-bg: rgba(26, 26, 26, 0.06);
+	--wechat-active-bg: rgba(26, 26, 26, 0.1);
+	--wechat-copy-bg: #f4f4f5;
+	--wechat-copy-bg-hover: #ebebed;
+	--wechat-copy-bg-active: #e2e2e5;
+	--wechat-copy-text: #1a1a1a;
+	--wechat-copy-border: rgba(26, 26, 26, 0.12);
+	--wechat-plate-border: rgba(26, 26, 26, 0.08);
+	--wechat-focus: #2457f5;
+}
+
+/* 暗色 token：强制暗 */
+:root.theme-dark {
+	--wechat-card-bg: #1e1e1e;
+	--wechat-card-border: rgba(255, 255, 255, 0.12);
+	--wechat-card-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
+	--wechat-text: #ffffff;
+	--wechat-desc: #cfcfcf;
+	--wechat-muted: #a3a3a3;
+	--wechat-hover-bg: rgba(255, 255, 255, 0.08);
+	--wechat-active-bg: rgba(255, 255, 255, 0.12);
+	--wechat-copy-bg: #2a2a2a;
+	--wechat-copy-bg-hover: #343434;
+	--wechat-copy-bg-active: #3d3d3d;
+	--wechat-copy-text: #ffffff;
+	--wechat-copy-border: rgba(255, 255, 255, 0.14);
+	--wechat-plate-border: transparent;
+	--wechat-focus: #4899f7;
+}
+
+/* 暗色 token：跟随系统暗 */
+@media (prefers-color-scheme: dark) {
+	:root.theme-auto {
+		--wechat-card-bg: #1e1e1e;
+		--wechat-card-border: rgba(255, 255, 255, 0.12);
+		--wechat-card-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
+		--wechat-text: #ffffff;
+		--wechat-desc: #cfcfcf;
+		--wechat-muted: #a3a3a3;
+		--wechat-hover-bg: rgba(255, 255, 255, 0.08);
+		--wechat-active-bg: rgba(255, 255, 255, 0.12);
+		--wechat-copy-bg: #2a2a2a;
+		--wechat-copy-bg-hover: #343434;
+		--wechat-copy-bg-active: #3d3d3d;
+		--wechat-copy-text: #ffffff;
+		--wechat-copy-border: rgba(255, 255, 255, 0.14);
+		--wechat-plate-border: transparent;
+		--wechat-focus: #4899f7;
+	}
+}
+
+/* 触发按钮：墨绿 #0E7A3C（白字 5.43:1）。尺寸、hover/active 动效、焦点环全部继承按钮体系；
+   暗色下继续继承 .button-stack .button 的 20% 白内描边 */
+.button.button-wechat {
+	--button-text: #ffffff;
+	--button-background: #0e7a3c;
+	--button-border: none;
+}
+
+/* 滚动锁（JS 打开时给 html 加 .wechat-open，并用 body padding-right 补偿滚动条宽度） */
+html.wechat-open,
+html.wechat-open body {
+	overflow: hidden;
+}
+
+/* dialog 只当透明容器：重置 UA 的白底 / 边框 / 内边距 / 最大宽高，保留 UA 的 margin:auto 居中。
+   width 必须是 fit-content（UA 默认值）：写成 auto 时 fixed + inset:0 会撑满整屏，margin:auto 失效、卡片贴左 */
+.wechat-dialog {
+	width: fit-content;
+	max-width: none;
+	max-height: none;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	overflow: visible;
+}
+
+/* 焦点容器不是控件：不画环（Tab 到关闭钮 / 复制钮才亮焦点环）。
+   暗色主题的 :root.theme-dark :focus-visible / :root.theme-auto :focus-visible 是 (0,3,0)，
+   这里用 :root .wechat-dialog:focus-visible（同为 (0,3,0)、源码在后）压过它，否则暗色下卡片外会多一圈蓝框 */
+.wechat-dialog:focus,
+.wechat-dialog:focus-visible,
+:root .wechat-dialog:focus,
+:root .wechat-dialog:focus-visible {
+	outline: none;
+}
+
+/* ── 卡片 ───────────────────────────────────────────────────────── */
+.wechat-card {
+	position: relative;
+	width: min(360px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+	max-height: calc(100dvh - 32px);
+	max-height: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-bottom, 0px)));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 24px;
+	border: 0;
+	border-radius: 20px;
+	background-color: var(--wechat-card-bg);
+	color: var(--wechat-text);
+	/* 1px 描边用 inset 阴影画：不占盒子尺寸（320px 时 288 卡片内容区正好 240，
+	   与 240 白板严丝合缝，不会挤出 2px 横向溢出） */
+	box-shadow: var(--wechat-card-shadow), inset 0 0 0 1px var(--wechat-card-border);
+	text-align: left;
+	font-size: 15px;
+	line-height: 1.5;
+
+	/* 入场「对焦」：透明+缩小+模糊 → 清晰（320ms） */
+	opacity: 0;
+	transform: scale(0.96);
+	filter: blur(8px);
+	transition:
+		opacity 320ms cubic-bezier(0.2, 0, 0, 1),
+		transform 320ms cubic-bezier(0.2, 0, 0, 1),
+		filter 320ms cubic-bezier(0.2, 0, 0, 1);
+}
+.wechat-dialog[open] .wechat-card {
+	opacity: 1;
+	transform: none;
+	filter: none;
+}
+@starting-style {
+	.wechat-dialog[open] .wechat-card {
+		opacity: 0;
+		transform: scale(0.96);
+		filter: blur(8px);
+	}
+}
+/* 退场（JS 加 .is-closing，200ms 后 dialog.close()）：更快、幅度更小 */
+.wechat-dialog.is-closing .wechat-card {
+	opacity: 0;
+	transform: scale(0.98);
+	filter: blur(4px);
+	transition-duration: 200ms;
+	transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* ── backdrop：压暗 + 模糊（::backdrop 不一定继承 dialog 的自定义属性，颜色写实值）── */
+.wechat-dialog::backdrop {
+	background-color: rgba(18, 18, 18, 0);
+	-webkit-backdrop-filter: blur(0px);
+	backdrop-filter: blur(0px);
+	transition:
+		background-color 260ms cubic-bezier(0.2, 0, 0, 1),
+		-webkit-backdrop-filter 260ms cubic-bezier(0.2, 0, 0, 1),
+		backdrop-filter 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.wechat-dialog[open]::backdrop {
+	background-color: rgba(18, 18, 18, 0.55);
+	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: blur(10px);
+}
+:root.theme-dark .wechat-dialog[open]::backdrop {
+	background-color: rgba(0, 0, 0, 0.62);
+}
+@media (prefers-color-scheme: dark) {
+	:root.theme-auto .wechat-dialog[open]::backdrop {
+		background-color: rgba(0, 0, 0, 0.62);
+	}
+}
+@starting-style {
+	.wechat-dialog[open]::backdrop {
+		background-color: rgba(18, 18, 18, 0);
+		-webkit-backdrop-filter: blur(0px);
+		backdrop-filter: blur(0px);
+	}
+}
+/* 退场回透明：:root 前缀与暗色 [open] 规则同为 (0,4,1)，源码在后所以胜出 */
+:root .wechat-dialog[open].is-closing::backdrop {
+	background-color: rgba(18, 18, 18, 0);
+	-webkit-backdrop-filter: blur(0px);
+	backdrop-filter: blur(0px);
+	transition-duration: 200ms;
+	transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* ── 弹层内按钮：压过 style.css 的全局 button（300px 宽 / 48px 高 / 16px 内边距 / 18px 字 / margin-bottom）── */
+.wechat-card button {
+	width: auto;
+	min-height: 44px;
+	margin: 0;
+	padding: 0 14px;
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 1.2;
+	border-radius: 8px;
+	white-space: nowrap;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* 关闭钮：44×44 热区，图标 20px；hover 浅底 + 图标变正文色（覆盖全局 button:hover 变黑） */
+.wechat-card .wechat-close {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border-radius: 8px;
+	background-color: transparent;
+	color: var(--wechat-muted);
+	--button-text: var(--wechat-muted);
+	transition:
+		background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+		color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.wechat-close svg {
+	display: block;
+	width: 20px;
+	height: 20px;
+}
+.wechat-card .wechat-close:hover {
+	background-color: var(--wechat-hover-bg);
+	color: var(--wechat-text);
+}
+.wechat-card .wechat-close:active {
+	background-color: var(--wechat-active-bg);
+}
+
+/* 复制钮：固定最小宽 80px，Copy ↔ Copied 切换不抖动 */
+.wechat-card .wechat-copy {
+	--button-background: var(--wechat-copy-bg);
+	--button-text: var(--wechat-copy-text);
+	--button-border: 1px solid var(--wechat-copy-border);
+	min-width: 80px;
+	flex-shrink: 0;
+	transition:
+		background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+		border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.wechat-card .wechat-copy:hover {
+	background-color: var(--wechat-copy-bg-hover);
+	color: var(--wechat-copy-text);
+}
+.wechat-card .wechat-copy:active {
+	background-color: var(--wechat-copy-bg-active);
+}
+
+/* 焦点环颜色走主题 token（宽度 / offset 继承全局 :focus-visible） */
+.wechat-card :focus-visible {
+	outline-color: var(--wechat-focus);
+}
+
+/* ── 标题 / 说明 ─────────────────────────────────────────────────── */
+.wechat-title {
+	margin: 0 0 8px;
+	padding-right: 40px;             /* 给右上角关闭钮让位 */
+	font-size: 20px;
+	font-weight: 700;
+	line-height: 1.3;
+	color: var(--wechat-text);
+	text-align: left;
+	text-wrap: balance;
+}
+.wechat-desc {
+	margin: 0 0 16px;
+	font-size: 15px;
+	line-height: 1.5;
+	color: var(--wechat-desc);
+	text-wrap: balance;              /* 折行时两行等宽，避免「me.」这类孤行 */
+}
+
+/* ── 二维码白底板（两主题都是纯白底黑码，不与卡片主题联动、不反色）── */
+.wechat-qr {
+	position: relative;
+	width: fit-content;
+	max-width: 100%;
+	margin: 0 auto;
+	padding: 16px;
+	background-color: #ffffff;
+	border-radius: 12px;
+	/* 亮色 1px 描边用 inset 阴影，不占盒子尺寸（320px 时白板正好 240 = 216 + 12×2） */
+	box-shadow:
+		inset 0 0 0 1px var(--wechat-plate-border),
+		0 1px 2px rgba(0, 0, 0, 0.08);
+	color: #525252;
+	text-align: center;
+}
+.wechat-qr-img {
+	display: block;
+	width: clamp(160px, min(240px, calc(100vw - 104px), calc(100vh - 300px)), 240px);
+	width: clamp(160px, min(240px, calc(100vw - 104px), calc(100dvh - 300px)), 240px);
+	height: auto;
+	aspect-ratio: 1;
+	image-rendering: auto;
+}
+/* 加载中：img 占住最终尺寸并隐藏，提示文字叠在白板正中 */
+.wechat-qr[data-state='loading'] .wechat-qr-img {
+	opacity: 0;
+}
+.wechat-qr-loading {
+	display: none;
+	position: absolute;
+	inset: 0;
+	place-items: center;
+	padding: 12px;
+	font-size: 13px;
+	line-height: 1.4;
+	color: #6b6b6b;
+	text-align: center;
+}
+.wechat-qr[data-state='loading'] .wechat-qr-loading {
+	display: grid;
+}
+/* 加载失败：隐藏 img，显示兜底句；ID 行照常可复制 */
+.wechat-qr[data-state='error'] .wechat-qr-img {
+	display: none;
+}
+.wechat-qr-fallback {
+	display: none;
+	margin: 0 auto;
+	max-width: 220px;
+	padding: 24px 8px;
+	font-size: 14px;
+	line-height: 1.5;
+	color: #525252;
+	text-align: center;
+	text-wrap: balance;
+}
+.wechat-qr[data-state='error'] .wechat-qr-fallback {
+	display: block;
+}
+
+/* ── WeChat Number 行 ────────────────────────────────────────────── */
+.wechat-id {
+	margin-top: 16px;
+	text-align: left;
+}
+.wechat-id-label {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--wechat-muted);
+}
+.wechat-id-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 44px;
+}
+.wechat-id-value {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--wechat-text);
+	overflow-wrap: anywhere;
+	-webkit-user-select: all;
+	user-select: all;
+}
+
+/* ── 底部提示 / 读屏播报 ─────────────────────────────────────────── */
+.wechat-hint {
+	margin: 8px 0 0;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--wechat-muted);
+}
+.wechat-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* ── 响应式：≥600 桌面留白更宽；<400 白板收窄，320px 刚好放下 ─────── */
+@media (min-width: 600px) {
+	.wechat-card {
+		padding: 32px;
+	}
+	.wechat-desc {
+		margin-bottom: 20px;
+	}
+	.wechat-qr {
+		padding: 20px;
+	}
+	.wechat-id {
+		margin-top: 20px;
+	}
+	.wechat-hint {
+		margin-top: 12px;
+	}
+}
+@media (max-width: 399px) {
+	.wechat-qr {
+		padding: 12px;
+	}
+}
+
+/* ── 矮屏横屏：横向名片（QR 左、文字右），整卡约 240 高，不出现滚动 ── */
+@media (max-height: 520px) and (orientation: landscape) {
+	.wechat-card {
+		width: min(560px, calc(100vw - 32px));
+		padding: 20px;
+		display: grid;
+		grid-template-columns: 200px 1fr;
+		grid-template-areas:
+			'qr head'
+			'qr body'
+			'qr id'
+			'qr hint';
+		column-gap: 24px;
+		row-gap: 8px;
+		align-content: center;
+	}
+	.wechat-qr {
+		grid-area: qr;
+		align-self: center;
+		margin: 0;
+		padding: 12px;
+	}
+	.wechat-qr-img {
+		width: 176px;
+	}
+	.wechat-title {
+		grid-area: head;
+		margin-bottom: 0;          /* 行距统一交给 row-gap */
+	}
+	.wechat-desc {
+		grid-area: body;
+		margin-bottom: 0;
+	}
+	.wechat-id {
+		grid-area: id;
+		margin-top: 0;
+	}
+	.wechat-hint {
+		grid-area: hint;
+		margin-top: 0;
+	}
+}
+
+/* ── 减弱动效：去掉缩放/模糊位移，只留瞬时 opacity；backdrop 也不做过渡 ── */
+@media (prefers-reduced-motion: reduce) {
+	.wechat-card {
+		filter: none !important;
+		transform: none !important;
+	}
+	/* 全局 reset 的 reduced-motion 规则只覆盖 * / ::before / ::after，不含 ::backdrop */
+	.wechat-dialog::backdrop {
+		transition-duration: 0.01ms !important;
+	}
+}

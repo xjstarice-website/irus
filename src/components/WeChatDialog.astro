@@ -1,0 +1,315 @@
+---
+// WeChatDialog — WeChat 二维码弹层（原生 <dialog> + showModal，顶层显示）。
+// 只当透明容器；内层 .wechat-card 是真正的卡片，这样点 ::backdrop 时 event.target === dialog 才可靠。
+// 交互全部在下方 <script>（Astro 打包，data-* 选择器，不依赖任何未声明的全局）。
+interface Props {
+  name: string;
+  qrUrl: string;
+  wechatId?: string;
+}
+
+const { name, qrUrl, wechatId = '' } = Astro.props;
+const hasId = Boolean(wechatId);
+---
+
+<link rel="preload" as="image" href={qrUrl} />
+
+<dialog
+  id="wechat-dialog"
+  class="wechat-dialog"
+  tabindex="-1"
+  aria-labelledby="wechat-title"
+  aria-describedby="wechat-desc"
+  data-wechat-dialog
+>
+  <div class="wechat-card">
+    <button type="button" class="wechat-close" data-wechat-close aria-label="Close WeChat QR">
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+      >
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+    <h2 id="wechat-title" class="wechat-title">Scan with WeChat</h2>
+    <p id="wechat-desc" class="wechat-desc">Open WeChat and scan the code to add me.</p>
+    <figure class="wechat-qr" data-wechat-qr data-state="loading" aria-busy="true">
+      <img
+        class="wechat-qr-img"
+        src={qrUrl}
+        width="480"
+        height="480"
+        alt={`WeChat QR code for ${name}`}
+        decoding="async"
+      />
+      <span class="wechat-qr-loading" aria-hidden="true">Loading QR code</span>
+      <p class="wechat-qr-fallback" hidden>
+        {hasId
+          ? 'QR code unavailable. Add me by WeChat Number instead.'
+          : 'QR code unavailable. Please try again later.'}
+        </p>
+    </figure>
+    {hasId && (
+      <div class="wechat-id">
+        <span class="wechat-id-label">WeChat Number</span>
+        <div class="wechat-id-row">
+          <span class="wechat-id-value" data-wechat-id>{wechatId}</span>
+          <button type="button" class="wechat-copy" data-wechat-copy aria-label="Copy WeChat Number">Copy</button>
+        </div>
+      </div>
+    )}
+    <p class="wechat-hint">Click outside to close</p>
+    <p class="wechat-status" data-wechat-status role="status"></p>
+  </div>
+</dialog>
+
+<script>
+  const dialogEl = document.querySelector<HTMLDialogElement>('[data-wechat-dialog]');
+
+  if (dialogEl) {
+    const dialog: HTMLDialogElement = dialogEl;
+    const openButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-wechat-open]'));
+    const closeButton = dialog.querySelector<HTMLButtonElement>('[data-wechat-close]');
+    const qrFigure = dialog.querySelector<HTMLElement>('[data-wechat-qr]');
+    const qrImg = dialog.querySelector<HTMLImageElement>('.wechat-qr-img');
+    const qrFallback = dialog.querySelector<HTMLElement>('.wechat-qr-fallback');
+    const copyButton = dialog.querySelector<HTMLButtonElement>('[data-wechat-copy]');
+    const idValue = dialog.querySelector<HTMLElement>('[data-wechat-id]');
+    const statusEl = dialog.querySelector<HTMLElement>('[data-wechat-status]');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let lastTrigger: HTMLButtonElement | null = null;
+    let closing = false;
+    let awaitingPopstate = false;
+    let closeTimer = 0;
+    let copyResetTimer = 0;
+    let pointerDownOnBackdrop = false;
+
+    const hasWechatState = (): boolean => {
+      const state = history.state as { wechat?: boolean } | null;
+      return Boolean(state && state.wechat);
+    };
+
+    // 刷新后残留的 { wechat: true }：不恢复弹层，只清掉标记。
+    // 这样下一次打开会 push 一个新条目，关闭时 history.back() 回到当前文档，不会多退一层。
+    if (hasWechatState()) history.replaceState(null, '');
+
+    function setStatus(message: string) {
+      if (statusEl) statusEl.textContent = message;
+    }
+
+    function lockScroll() {
+      const docEl = document.documentElement;
+      // 先量滚动条宽度，再加 overflow:hidden（否则量到的是 0）
+      const scrollbarWidth = window.innerWidth - docEl.clientWidth;
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+      docEl.classList.add('wechat-open');
+    }
+
+    function unlockScroll() {
+      document.documentElement.classList.remove('wechat-open');
+      document.body.style.paddingRight = '';
+    }
+
+    // 清理收尾（可重复调用）：正常由 close 事件触发；在 dialog.close() 之后也立即调用一次，
+    // 避免个别环境 close 事件异步延迟期间 closing 标志 / 滚动锁迟迟不释放。
+    function finalizeClose() {
+      if (closeTimer) {
+        window.clearTimeout(closeTimer);
+        closeTimer = 0;
+      }
+      dialog.classList.remove('is-closing');
+      closing = false;
+      awaitingPopstate = false;
+      pointerDownOnBackdrop = false;
+      unlockScroll();
+
+      if (copyResetTimer) {
+        window.clearTimeout(copyResetTimer);
+        copyResetTimer = 0;
+      }
+      if (copyButton) copyButton.textContent = 'Copy';
+      setStatus('');
+
+      // 原生 dialog.close() 会还原焦点；个别浏览器用点击打开时触发按钮未获焦，
+      // activeElement 停在 body 上时兜底还给触发按钮。
+      if (document.activeElement === document.body && lastTrigger && lastTrigger.isConnected) {
+        lastTrigger.focus({ preventScroll: true });
+      }
+    }
+
+    function startClose() {
+      if (closing) return;
+      closing = true;
+      awaitingPopstate = false;
+      if (reduceMotion.matches) {
+        // 减弱动效：不加 .is-closing、不等 200ms，直接关
+        dialog.close();
+        finalizeClose();
+        return;
+      }
+      dialog.classList.add('is-closing');
+      closeTimer = window.setTimeout(() => {
+        closeTimer = 0;
+        dialog.close();
+        finalizeClose();
+      }, 200);
+    }
+
+    function requestClose(fromPopstate = false) {
+      if (!dialog.open || closing) return;
+      if (!fromPopstate && hasWechatState()) {
+        // UI 关闭：先把 pushState 加的那一条退掉，由 popstate 收尾（不留多余历史项）
+        if (awaitingPopstate) return;
+        awaitingPopstate = true;
+        history.back();
+        return;
+      }
+      startClose();
+    }
+
+    function openDialog(trigger: HTMLButtonElement | null) {
+      if (dialog.open || closing || awaitingPopstate) return;
+      lastTrigger = trigger;
+      dialog.showModal();
+      // 焦点落在 dialog 容器上：读屏先播标题/说明，Tab 再到关闭钮
+      dialog.focus({ preventScroll: true });
+      lockScroll();
+      try {
+        if (!hasWechatState()) history.pushState({ wechat: true }, '');
+      } catch {
+        // 无法写历史记录时照样能开关，只是不参与 back 关闭
+      }
+    }
+
+    // ── history / 返回键 ──────────────────────────────────────────
+    // 打开时 pushState({wechat:true})；返回键触发 popstate 时若弹层开着只关弹层，不退页。
+    window.addEventListener('popstate', () => {
+      awaitingPopstate = false;
+      if (dialog.open) startClose();
+    });
+
+    // ── 打开 ──────────────────────────────────────────────────────
+    openButtons.forEach((button) => {
+      button.addEventListener('click', () => openDialog(button));
+    });
+
+    // ── 关闭途径：关闭钮 / Esc(cancel) / 点空白（backdrop）──────────
+    closeButton?.addEventListener('click', () => requestClose());
+
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      requestClose();
+    });
+
+    // 点空白关闭：按下、抬起、click 都必须发生在 backdrop（e.target === dialog）上，
+    // 防止从卡片内按下后拖到卡片外松手时误关。
+    dialog.addEventListener('pointerdown', (event) => {
+      pointerDownOnBackdrop = event.target === dialog;
+    });
+    dialog.addEventListener('pointerup', (event) => {
+      if (event.target !== dialog) pointerDownOnBackdrop = false;
+    });
+    dialog.addEventListener('pointercancel', () => {
+      pointerDownOnBackdrop = false;
+    });
+    dialog.addEventListener('click', (event) => {
+      if (pointerDownOnBackdrop && event.target === dialog) requestClose();
+      pointerDownOnBackdrop = false;
+    });
+
+    // ── 关闭后清理（含焦点兜底；finalizeClose 幂等，close 事件兜底原生关闭）──
+    dialog.addEventListener('close', finalizeClose);
+
+    // ── 二维码图片状态机：loading → ready / error ─────────────────
+    if (qrFigure && qrImg) {
+      const figure = qrFigure;
+      const img = qrImg;
+      const settle = (state: 'ready' | 'error') => {
+        figure.dataset.state = state;
+        figure.setAttribute('aria-busy', 'false');
+        // 兜底句默认带 hidden（aria-hidden 不够：Chromium 仍会拿 figcaption 当 figure 的可访问名）；
+        // 只有 error 状态才移除 hidden，此时上面 CSS 的 display:block 规则让它显示出来
+        if (qrFallback) qrFallback.hidden = state !== 'error';
+      };
+      img.addEventListener('load', () => {
+        settle(img.naturalWidth > 0 ? 'ready' : 'error');
+      });
+      img.addEventListener('error', () => {
+        settle('error');
+      });
+      // 缓存命中时 load 可能早于脚本执行：初始化补判 complete
+      if (img.complete) {
+        settle(img.naturalWidth > 0 ? 'ready' : 'error');
+      }
+    }
+
+    // ── 复制微信号 ───────────────────────────────────────────────
+    function selectIdText() {
+      if (!idValue) return;
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(idValue);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    async function copyId() {
+      if (!idValue) return;
+      const id = (idValue.textContent ?? '').trim();
+      if (!id) return;
+
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(id);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+
+      if (!copied) {
+        // 回退：选中文本 + execCommand('copy')（失败时文本仍处于选中状态，方便手动复制）
+        try {
+          selectIdText();
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (!copied) {
+        // 失败时把上一次的「Copied」复位，避免按钮还写着成功、读屏却播报失败
+        if (copyResetTimer) {
+          window.clearTimeout(copyResetTimer);
+          copyResetTimer = 0;
+        }
+        if (copyButton) copyButton.textContent = 'Copy';
+        setStatus('Copy failed. Select the WeChat Number to copy.');
+        return;
+      }
+
+      if (copyButton) copyButton.textContent = 'Copied';
+      setStatus('WeChat Number copied');
+      if (copyResetTimer) window.clearTimeout(copyResetTimer);
+      copyResetTimer = window.setTimeout(() => {
+        copyResetTimer = 0;
+        if (copyButton) copyButton.textContent = 'Copy';
+        setStatus('');
+      }, 2000);
+    }
+
+    copyButton?.addEventListener('click', () => {
+      void copyId();
+    });
+  }
+</script>

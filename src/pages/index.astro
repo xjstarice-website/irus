@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import LinkButton from '../components/LinkButton.astro';
+import WeChatButton from '../components/WeChatButton.astro';
+import WeChatDialog from '../components/WeChatDialog.astro';
 import { loadConfig, DEFAULT_DESCRIPTION } from '../lib/config';
 
 const config = loadConfig();
@@ -55,7 +57,13 @@ const hasDescription = config.description !== DEFAULT_DESCRIPTION;
                 {section.title && (
                   <h2 class="link-section-title" id={`link-section-title-${sectionIndex}`}>{section.title}</h2>
                 )}
-                {section.links.map((link) => <LinkButton link={link} basePath={config.basePath} />)}
+                {section.links.map((link) =>
+                  link.action === 'wechat' ? (
+                    <WeChatButton link={link} basePath={config.basePath} />
+                  ) : (
+                    <LinkButton link={link} basePath={config.basePath} />
+                  ),
+                )}
               </div>
             </>
           ))}
@@ -65,4 +73,7 @@ const hasDescription = config.description !== DEFAULT_DESCRIPTION;
       <footer set:html={config.footer} />
     </div>
   </div>
+  {config.wechat.qrUrl && (
+    <WeChatDialog name={config.name} qrUrl={config.wechat.qrUrl} wechatId={config.wechat.id} />
+  )}
 </BaseLayout>

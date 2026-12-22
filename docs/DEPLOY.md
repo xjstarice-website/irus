@@ -290,6 +290,8 @@ git ls-files | grep -E '^\.env$|profiles/.*\.env$'
 | `PUBLIC_OG_IMAGE` | 可选 | og:image | `/images/avatar@2x.png` | `/images/avatar@2x.png`（见 3.1） |
 | `PUBLIC_OG_TYPE` | 可选 | og:type | `website` | `website`（见 3.1） |
 | `PUBLIC_TWITTER_CARD` | 可选 | twitter:card | `summary` | `summary`（见 3.1） |
+| `PUBLIC_WECHAT_QR` | 可选 | WeChat 二维码图片地址（图床外链，二维码图片不进仓库，见 `docs/QRCODE.md`）；留空 = 不显示 WeChat 按钮 | `https://media.star-ice.com/image/bio/wechat-qr.png` | 空（不显示 WeChat 按钮，链接里的 `wechat:qr` 记录被自动过滤） |
+| `PUBLIC_WECHAT_ID` | 可选 | 显示在二维码下方的微信号（点击复制） | `your_wechat_id` | 空（不显示） |
 | `PUBLIC_SECTION_TITLE_EXECUTIVE` | 可选 | 第一组（个人联系）的小标题 | `Talk to Jerry` | `Talk to Iris` |
 | `PUBLIC_SECTION_TITLE_COMPANY` | 可选 | 第二组（公司主页）的小标题 | `Xingji Ice` | `Xingji Ice` |
 | `PUBLIC_LINKS_EXECUTIVE` | 推荐（两段式） | 第一部分「Executive Portfolio」：WhatsApp / Facebook（个人主页）/ LinkedIn（个人主页）/ Email | 见 [第 6 节](#6-写页面的链接信息public_links-完整教程) | JSON 档案的 `linksExecutive` |
@@ -302,6 +304,7 @@ git ls-files | grep -E '^\.env$|profiles/.*\.env$'
 - `PUBLIC_PROFILE_AVATAR_SHAPE` 只接受 `avatar--rounded` / `avatar--soft` / `avatar--none`；
 - `PUBLIC_PROFILE_FOOTER` 是一段 HTML，会注入页脚；页脚里每个 `<a>` 都会自动带 `rel="nofollow"`（没有 rel 就补上，已有 `noopener` 等会并入，已有 `nofollow` 不重复）。默认页脚里的 `href="/privacy/"` 会被自动改写成带 base 的路径（项目页变成 `/links/privacy/`）；自定义 footer 里如果没有 `/privacy/` 链接，不会追加。
 - 三个链接 Secret（`PUBLIC_LINKS_EXECUTIVE` / `PUBLIC_LINKS_COMPANY` / `PUBLIC_LINKS`）为空或纯空白时，工作流**不注入**（见 [7. 工作流逐步解析](#7-工作流逐步解析)），从而保留 JSON 档案里的链接。
+- WeChat：在 `PUBLIC_LINKS_*`（或 JSON 链接数组）里加一条 `button-wechat|wechat.svg|WeChat|wechat:qr`，位置决定按钮位置；二维码地址写 `PUBLIC_WECHAT_QR`（JSON 字段 `wechatQr`），微信号写 `PUBLIC_WECHAT_ID`（JSON 字段 `wechatId`）。`PUBLIC_WECHAT_QR` 留空时该按钮被自动过滤，不会出现点了没反应的死按钮。
 - 两段式（`EXECUTIVE` / `COMPANY`）与旧版 `PUBLIC_LINKS` 的优先级见 [6.2](#62-链接信息写在哪里三选一)。
 
 > Secret 的名字如果写错（比如多了空格、写成 `PUBLIC_PROFILE_NAME `），工作流读到的就是空字符串，等于没配置，**不会报错**。站点内容不对时先核对 Secret 名。

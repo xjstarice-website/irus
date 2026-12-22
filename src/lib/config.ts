@@ -12,6 +12,16 @@ export interface LinkItem {
   href: string;
   target?: string;  // 默认 _blank
   rel?: string;     // 默认 noopener
+  /** 'wechat' = 点击弹出二维码浮层（href 写 wechat:qr 或 #wechat）；未设置则是普通链接 */
+  action?: 'wechat';
+}
+
+/** WeChat 弹层配置：二维码图片走图床外链，不进仓库（见 docs/QRCODE.md） */
+export interface WeChatConfig {
+  /** 二维码图片地址；未配置时为空字符串（此时所有 action:'wechat' 的按钮会被过滤掉） */
+  qrUrl: string;
+  /** 可选：显示在二维码下方的微信号（可点击复制）；未配置时为空字符串 */
+  id: string;
 }
 
 export interface LinkSection {
@@ -51,6 +61,8 @@ export interface SiteConfig {
   noindex: boolean;
   links: LinkItem[];
   linkSections: LinkSection[];
+  /** WeChat 二维码弹层配置（二维码图片地址 + 可选微信号） */
+  wechat: WeChatConfig;
 }
 
 export const DEFAULT_FOOTER =
@@ -62,6 +74,15 @@ export const DEFAULT_DESCRIPTION =
   'Replace this with your own, this appears in search results and when sharing.';
 
 const env = import.meta.env;
+
+/**
+ * 识别 WeChat 弹层按钮：href 为 `wechat:qr`（不区分大小写）或 `#wechat`。
+ * 返回 'wechat' 或 undefined，供管道格式和 JSON 两条解析路径共用。
+ */
+function detectWechatAction(href: string): 'wechat' | undefined {
+  const h = href.trim();
+  return /^wechat:/i.test(h) || h === '#wechat' ? 'wechat' : undefined;
+}
 
 function pick<T>(envVal: unknown, jsonVal: T | undefined, fallback: T): T {
   if (envVal !== undefined && envVal !== null && envVal !== '') return envVal as T;
@@ -128,11 +149,13 @@ export function parseLinks(raw: unknown): LinkItem[] {
       continue;
     }
     const [button, icon, label, href] = fields;
+    const resolvedHref = href || '#';
     links.push({
       button: button || 'button-default',
       icon: icon || '',
       label: label || '',
-      href: href || '#',
+      href: resolvedHref,
+      action: detectWechatAction(resolvedHref),
     });
   }
   return links;
@@ -192,13 +215,15 @@ function splitLiteralNewline(line: string): string[] {
 }
 
 function normalizeLink(item: Record<string, unknown>): LinkItem {
+  const href = String(item.href ?? item.url ?? '#');
   return {
     button: String(item.button ?? item.buttonClass ?? 'button-default'),
     icon: String(item.icon ?? ''),
     label: String(item.label ?? item.title ?? ''),
-    href: String(item.href ?? item.url ?? '#'),
+    href,
     target: item.target as string | undefined,
     rel: item.rel as string | undefined,
+    action: detectWechatAction(href),
   };
 }
 
@@ -291,6 +316,20 @@ export function loadConfig(): SiteConfig {
     SECTION_TITLES.company,
   );
 
+  // WeChat 二维码弹层：PUBLIC_WECHAT_QR / JSON wechatQr 存图床外链（二维码不进仓库），
+  // PUBLIC_WECHAT_ID / JSON wechatId 可选（显示在二维码下方，可复制）。
+  // qrUrl 为空时，所有 action:'wechat' 的按钮会在下面被过滤掉，避免出现点了没反应的死按钮。
+  const wechatQrRaw = pick(env.PUBLIC_WECHAT_QR, json.wechatQr as string, '');
+  const wechatQrTrimmed = String(wechatQrRaw).trim();
+  const wechat: WeChatConfig = {
+    qrUrl: wechatQrTrimmed
+      ? /^https?:\/\//.test(wechatQrTrimmed)
+        ? wechatQrTrimmed
+        : withBase(basePath, wechatQrTrimmed)
+      : '',
+    id: String(pick(env.PUBLIC_WECHAT_ID, json.wechatId as string, '')).trim(),
+  };
+
   // 链接：
   // - 两段式（新）：PUBLIC_LINKS_EXECUTIVE / PUBLIC_LINKS_COMPANY（或 JSON 的 linksExecutive / linksCompany）
   //   渲染成「Executive Portfolio → 分隔线 → Company Portfolio」；
@@ -328,6 +367,16 @@ export function loadConfig(): SiteConfig {
     }
   }
 
+  // 没有二维码时移除所有 WeChat 按钮（覆盖上面所有分支：两段式 env / 旧版 env / JSON 两段式 / JSON legacy）。
+  // 某组因此变空时整组去掉，避免只剩小标题和分隔线。
+  if (wechat.qrUrl === '') {
+    for (let i = linkSections.length - 1; i >= 0; i--) {
+      const remaining = linkSections[i].links.filter((link) => link.action !== 'wechat');
+      if (remaining.length > 0) linkSections[i].links = remaining;
+      else linkSections.splice(i, 1);
+    }
+  }
+
   const links = linkSections.flatMap((section) => section.links);
 
   return {
@@ -351,6 +400,7 @@ export function loadConfig(): SiteConfig {
     noindex,
     links,
     linkSections,
+    wechat,
   };
 }
 
